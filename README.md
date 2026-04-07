@@ -1,9 +1,5 @@
 # HRing — AI Interviewing System
 
-HRing is an AI-powered hiring platform that automates the technical interview pipeline. Recruiters create job openings, configure async interview parameters, and share unique candidate links. Candidates complete interviews on their own schedule, answering AI-generated questions tailored to the role. Claude (Anthropic) then evaluates each response across technical depth, communication, and soft skills — giving hiring teams a structured, bias-reduced signal before any human review.
-
----
-
 ## Tech Stack
 
 | Layer        | Technology                                      |
