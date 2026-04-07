@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Role {
+  RECRUITER
+  MANAGER
+  ADMIN
+}
+
+enum JobStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+  EXPIRED
+}
+
+enum InterviewStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  SUBMITTED
+  EXPIRED
+  EVALUATED
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+
+model User {
+  id           String       @id @default(uuid())
+  email        String       @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  role         Role         @default(RECRUITER)
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  jobOpenings  JobOpening[]
+
+  @@map("users")
+}
+
+model JobOpening {
+  id             String          @id @default(uuid())
+  title          String
+  description    String
+  requiredSkills String[]
+  status         JobStatus       @default(DRAFT)
+  createdById    String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  createdBy      User            @relation(fields: [createdById], references: [id])
+  interviewConfig InterviewConfig?
+  interviews     Interview[]
+
+  @@map("job_openings")
+}
+
+model InterviewConfig {
+  id               String     @id @default(uuid())
+  jobOpeningId     String     @unique
+  deadline         DateTime
+  timeLimitMinutes Int
+  instructions     String?
+  createdAt        DateTime   @default(now())
+
+  jobOpening       JobOpening @relation(fields: [jobOpeningId], references: [id])
+
+  @@map("interview_configs")
+}
+
+model Interview {
+  id                 String          @id @default(uuid())
+  jobOpeningId       String
+  candidateEmail     String
+  candidateFirstName String
+  candidateLastName  String
+  token              String          @unique
+  status             InterviewStatus @default(NOT_STARTED)
+  submittedAt        DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  jobOpening         JobOpening      @relation(fields: [jobOpeningId], references: [id])
+  evaluation         Evaluation?
+
+  @@map("interviews")
+}
+
+model Evaluation {
+  id                 String    @id @default(uuid())
+  interviewId        String    @unique
+  technicalScore     Float
+  communicationScore Float
+  softSkillsScore    Float
+  overallScore       Float
+  summary            String
+  strengths          String
+  weaknesses         String
+  createdAt          DateTime  @default(now())
+
+  interview          Interview @relation(fields: [interviewId], references: [id])
+
+  @@map("evaluations")
+}
