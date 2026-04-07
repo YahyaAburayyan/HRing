@@ -1,82 +1,143 @@
 # HRing — AI Interviewing System
 
-HRing is an AI-powered hiring platform that automates the technical interview pipeline. Recruiters create job openings, configure async interview parameters, and share unique candidate links. Candidates complete interviews on their own schedule, answering AI-generated questions tailored to the role. Claude then evaluates each response across technical depth, communication, and soft skills — giving hiring teams a structured, bias-reduced signal before any human review.
+HRing is an AI-powered hiring platform that automates the technical interview pipeline. Recruiters create job openings, configure async interview parameters, and share unique candidate links. Candidates complete interviews on their own schedule, answering AI-generated questions tailored to the role. Claude (Anthropic) then evaluates each response across technical depth, communication, and soft skills — giving hiring teams a structured, bias-reduced signal before any human review.
+
+---
+
+## Tech Stack
+
+| Layer        | Technology                                      |
+|--------------|-------------------------------------------------|
+| Frontend     | React 18, Vite, Tailwind CSS v4, React Router   |
+| Backend API  | Node.js 20, Express, Prisma ORM, JWT auth       |
+| AI Service   | Python 3.11, FastAPI, Anthropic Claude API      |
+| Databases    | PostgreSQL 16 (structured data), MongoDB 7 (unstructured), Redis 7 (cache/sessions) |
+| File Storage | MinIO (S3-compatible, for resume uploads)       |
+| CI/CD        | GitHub Actions                                  |
+| Containers   | Docker + Docker Compose                         |
+
+---
+
+## What Is Currently Implemented
+
+- **Infrastructure**: all 7 services wired in Docker Compose (postgres, mongodb, redis, minio, backend, ai-service, frontend) with healthchecks and named volumes
+- **Backend**: Express server with helmet, CORS, rate limiting, `/health` endpoint, Prisma schema with 5 models (User, JobOpening, InterviewConfig, Interview, Evaluation), database seed with admin + recruiter users
+- **AI Service**: FastAPI with 4 AI endpoints (`/parse-resume`, `/analyze-job`, `/generate-questions`, `/evaluate-response`) — all returning realistic mock data, ready to swap in real Claude API calls
+- **Frontend**: React + Tailwind scaffold with React Router, 6 placeholder pages, and an Axios API client with JWT interceptor
+- **CI**: GitHub Actions pipeline running ESLint, Prettier, Jest, and Docker image builds on every push to `main`
 
 ---
 
 ## Prerequisites
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (v24+)
-- [Node.js](https://nodejs.org/) v20+ (for local development outside Docker)
-- [Python](https://www.python.org/) 3.11+ (for local AI service development)
-- Git
+Install these before anything else:
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) v24+ — **required to run the full stack**
+- [Git](https://git-scm.com/)
+- [Node.js](https://nodejs.org/) v20+ — only needed if working on backend/frontend outside Docker
+- [Python](https://www.python.org/downloads/) 3.11+ — only needed if working on the AI service outside Docker
 
 ---
 
-## Quick Start
+## First-Time Setup (Fresh Clone)
+
+### 1. Clone the repo
 
 ```bash
 git clone https://github.com/YahyaAburayyan/HRing.git
-cd hring
+cd HRing
+```
 
-# Copy the example env file and adjust if needed
+### 2. Create your local environment file
+
+**Mac / Linux / Git Bash:**
+```bash
 cp .env.example .env
+```
 
-# Build images and start all services
+**Windows CMD:**
+```cmd
+copy .env.example .env
+```
+
+**Windows PowerShell:**
+```powershell
+Copy-Item .env.example .env
+```
+
+> The default `.env` values work out of the box with Docker. You do not need to change anything to get started.
+
+### 3. Start all services
+
+```bash
 docker compose up --build
 ```
 
-Everything starts in dependency order. The backend waits for healthy postgres, mongodb, and redis containers before starting.
+This pulls images, builds the three custom images (backend, ai-service, frontend), and starts everything. The first run takes a few minutes. Wait until you see all containers listed as healthy/started.
 
----
+### 4. Run the database migration (first time only)
 
-## Accessing Services
-
-| Service         | URL                              | Notes                        |
-|-----------------|----------------------------------|------------------------------|
-| Frontend        | http://localhost:5173            | React + Vite dev server      |
-| Backend API     | http://localhost:3000            | Express REST API             |
-| Backend Health  | http://localhost:3000/health     | Returns `{ status: "ok" }`   |
-| AI Service      | http://localhost:8000            | FastAPI                      |
-| AI Service Docs | http://localhost:8000/docs       | Swagger UI (auto-generated)  |
-| MinIO Console   | http://localhost:9001            | Object storage UI            |
-| PostgreSQL      | localhost:5432                   | User: `hring`, DB: `hring_db`|
-| MongoDB         | localhost:27017                  | User: `hring`, DB: `hring`   |
-| Redis           | localhost:6379                   |                              |
-
----
-
-## Database Migrations
-
-Migrations are managed by Prisma. Run these from the `backend/` directory (or via `docker compose exec`):
+Open a second terminal in the `HRing` folder:
 
 ```bash
-# Run inside the backend container
-docker compose exec backend npx prisma migrate dev --name <migration-name>
-
-# Or locally (requires DATABASE_URL pointing to localhost:5432)
-cd backend
-npm run db:migrate
+docker compose exec backend npx prisma migrate dev --name init
 ```
 
----
-
-## Seeding the Database
-
-The seed script creates two users and one sample job opening:
-
-| Email                  | Password     | Role      |
-|------------------------|--------------|-----------|
-| admin@hring.com        | password123  | ADMIN     |
-| recruiter@hring.com    | password123  | RECRUITER |
+### 5. Seed the database (first time only)
 
 ```bash
-# Run inside the backend container
 docker compose exec backend node prisma/seed.js
+```
 
-# Or locally
-cd backend
-npm run db:seed
+This creates two users you can log in with:
+
+| Email                 | Password    | Role      |
+|-----------------------|-------------|-----------|
+| admin@hring.com       | password123 | ADMIN     |
+| recruiter@hring.com   | password123 | RECRUITER |
+
+### 6. Open the app
+
+| Service         | URL                           |
+|-----------------|-------------------------------|
+| Frontend        | http://localhost:5173         |
+| Backend API     | http://localhost:3000         |
+| Backend Health  | http://localhost:3000/health  |
+| AI Service Docs | http://localhost:8000/docs    |
+| MinIO Console   | http://localhost:9001         |
+
+MinIO console credentials: `minioadmin` / `minioadmin`
+
+---
+
+## Pulling Updates (After a Teammate Pushes)
+
+```bash
+git pull origin main
+docker compose up --build
+```
+
+If a teammate added a new database migration, also run:
+
+```bash
+docker compose exec backend npx prisma migrate dev
+```
+
+If new environment variables were added to `.env.example`, manually copy them into your `.env`.
+
+---
+
+## Stopping and Restarting
+
+```bash
+# Stop all containers (keeps data volumes)
+docker compose down
+
+# Stop and DELETE all data (full reset)
+docker compose down -v
+
+# Restart without rebuilding
+docker compose up
 ```
 
 ---
@@ -84,35 +145,45 @@ npm run db:seed
 ## Project Structure
 
 ```
-hring/
-├── frontend/               # React + Vite + Tailwind CSS
+HRing/
+├── frontend/                   # React + Vite + Tailwind CSS
 │   ├── src/
-│   │   ├── pages/          # Route-level page components
-│   │   ├── services/       # Axios API client
-│   │   └── App.jsx         # React Router config
+│   │   ├── pages/              # Route-level page components
+│   │   ├── services/api.js     # Axios client with JWT interceptor
+│   │   └── App.jsx             # React Router setup
 │   └── Dockerfile
 │
-├── backend/                # Node.js + Express REST API
-│   ├── src/
-│   │   └── index.js        # Server entry point
+├── backend/                    # Node.js + Express REST API
+│   ├── src/index.js            # Server entry point
 │   ├── prisma/
-│   │   ├── schema.prisma   # Database schema (PostgreSQL)
-│   │   └── seed.js         # Seed data
+│   │   ├── schema.prisma       # PostgreSQL schema (Prisma ORM)
+│   │   └── seed.js             # Dev seed data
 │   └── Dockerfile
 │
-├── ai-service/             # Python FastAPI AI service
+├── ai-service/                 # Python FastAPI — Claude AI integration
 │   ├── app/
-│   │   ├── main.py         # FastAPI app entry point
-│   │   ├── config.py       # Environment config
-│   │   ├── routers/        # API route handlers
-│   │   └── models/         # Pydantic request/response schemas
+│   │   ├── main.py             # FastAPI entry point
+│   │   ├── config.py           # Env config (reads ANTHROPIC_API_KEY)
+│   │   ├── routers/ai_router.py# /parse-resume, /analyze-job, etc.
+│   │   └── models/schemas.py   # Pydantic request/response models
 │   └── Dockerfile
 │
-├── docker-compose.yml      # All services wired together
-├── .env                    # Local environment variables (git-ignored)
-├── .env.example            # Example env file (committed)
+├── .github/workflows/ci.yml    # GitHub Actions CI pipeline
+├── docker-compose.yml          # All 7 services wired together
+├── .env                        # Your local env variables (git-ignored)
+├── .env.example                # Env template (committed — edit to add new vars here)
 └── README.md
 ```
+
+---
+
+## Development Notes
+
+- **Mock AI mode**: `ANTHROPIC_API_KEY=mock-key-for-development` (the default) makes the AI service return hardcoded realistic responses. No real API key is needed for development.
+- **AI Swagger UI**: visit http://localhost:8000/docs to browse and test all AI endpoints interactively in the browser.
+- **Prisma Studio**: visual database browser — run `docker compose exec backend npx prisma studio` then open http://localhost:5555.
+- **Hot reload**: the frontend supports HMR automatically. For backend changes outside Docker, run `npm run dev` in `backend/` with nodemon.
+- **Adding a new env variable**: add it to `.env.example` with a placeholder value AND to your own `.env` with the real value. Never commit `.env`.
 
 ---
 
@@ -124,8 +195,6 @@ hring/
 
 ---
 
-## Development Notes
+## CI Status
 
-- **Mock AI mode**: if `ANTHROPIC_API_KEY` is set to `mock-key-for-development`, the AI service returns realistic hardcoded responses so the rest of the stack can be developed without a real Anthropic API key.
-- **Hot reload**: the frontend Vite dev server supports HMR; restart the backend container after backend code changes (or run `npm run dev` locally with nodemon).
-- **Prisma Studio**: run `docker compose exec backend npx prisma studio` to browse the database at http://localhost:5555.
+[![CI](https://github.com/YahyaAburayyan/HRing/actions/workflows/ci.yml/badge.svg)](https://github.com/YahyaAburayyan/HRing/actions/workflows/ci.yml)
