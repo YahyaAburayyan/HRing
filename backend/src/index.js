@@ -5,6 +5,10 @@ const helmet = require("helmet");
 const cors = require("cors");
 const rateLimit = require("express-rate-limit");
 
+const logger = require("./lib/logger");
+const { connectMongo } = require("./lib/mongoose");
+const { errorHandler } = require("./middleware/errorHandler");
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -25,7 +29,7 @@ app.use(express.urlencoded({ extended: true }));
 
 // Rate limiting
 const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
+  windowMs: 15 * 60 * 1000,
   max: 100,
   standardHeaders: true,
   legacyHeaders: false,
@@ -35,31 +39,34 @@ app.use(limiter);
 
 // Health check
 app.get("/health", (_req, res) => {
-  res.json({
-    status: "ok",
-    timestamp: new Date().toISOString(),
-    service: "hring-backend",
-  });
+  res.json({ status: "ok", timestamp: new Date().toISOString(), service: "hring-backend" });
 });
 
-// API routes (placeholder — add routers here as features are built)
-// app.use("/api/v1/auth", require("./routes/auth"));
+// API routes
+app.use("/api/v1/auth", require("./routes/auth"));
+app.use("/api/v1/jobs", require("./routes/jobs"));
+app.use("/api/v1/interviews", require("./routes/interviews"));
 
 // 404 handler
 app.use((_req, res) => {
   res.status(404).json({ error: "Route not found" });
 });
 
-// Global error handler
-app.use((err, _req, res, _next) => {
-  console.error(err.stack);
-  res.status(err.status || 500).json({
-    error: err.message || "Internal server error",
-  });
-});
+// Centralized error handler
+app.use(errorHandler);
 
-app.listen(PORT, () => {
-  console.log(`[hring-backend] Listening on port ${PORT}`);
-});
+async function start() {
+  try {
+    await connectMongo();
+    app.listen(PORT, () => {
+      logger.info(`[hring-backend] Listening on port ${PORT}`);
+    });
+  } catch (err) {
+    logger.error("Failed to start server:", err);
+    process.exit(1);
+  }
+}
+
+start();
 
 module.exports = app;
