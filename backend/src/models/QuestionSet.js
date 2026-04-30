@@ -16,5 +16,4 @@ const questionSetSchema = new mongoose.Schema({
   version: { type: Number, default: 1 },
 });
 
-
 module.exports = mongoose.model("QuestionSet", questionSetSchema);

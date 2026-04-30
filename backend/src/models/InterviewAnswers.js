@@ -13,5 +13,4 @@ const interviewAnswersSchema = new mongoose.Schema({
   lastSavedAt: { type: Date, default: Date.now },
 });
 
-
 module.exports = mongoose.model("InterviewAnswers", interviewAnswersSchema);

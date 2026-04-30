@@ -5,8 +5,12 @@ const { AppError } = require("../middleware/errorHandler");
 
 async function listJobs({ status, search } = {}) {
   const where = {};
-  if (status) { where.status = status; }
-  if (search) { where.title = { contains: search, mode: "insensitive" }; }
+  if (status) {
+    where.status = status;
+  }
+  if (search) {
+    where.title = { contains: search, mode: "insensitive" };
+  }
 
   return prisma.jobOpening.findMany({
     where,
@@ -20,7 +24,9 @@ async function getJobById(id) {
     where: { id },
     include: { interviewConfig: true, _count: { select: { interviews: true } } },
   });
-  if (!job) { throw new AppError("Job not found", 404); }
+  if (!job) {
+    throw new AppError("Job not found", 404);
+  }
   return job;
 }
 

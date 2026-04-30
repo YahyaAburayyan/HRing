@@ -7,7 +7,9 @@ const { AppError } = require("../middleware/errorHandler");
 
 async function createInterview(jobId, candidateData) {
   const job = await prisma.jobOpening.findUnique({ where: { id: jobId } });
-  if (!job) { throw new AppError("Job not found", 404); }
+  if (!job) {
+    throw new AppError("Job not found", 404);
+  }
 
   const token = randomUUID();
   const interview = await prisma.interview.create({
@@ -36,7 +38,9 @@ async function lookupByToken(token) {
     where: { token },
     include: { jobOpening: { include: { interviewConfig: true } } },
   });
-  if (!interview) { throw new AppError("Interview session not found", 404); }
+  if (!interview) {
+    throw new AppError("Interview session not found", 404);
+  }
 
   const questionSet = await QuestionSet.findOne({ jobOpeningId: interview.jobOpeningId });
 
@@ -50,8 +54,12 @@ async function lookupByToken(token) {
 
 async function startInterview(interviewId) {
   const interview = await prisma.interview.findUnique({ where: { id: interviewId } });
-  if (!interview) { throw new AppError("Interview not found", 404); }
-  if (interview.status !== "NOT_STARTED") { return interview; }
+  if (!interview) {
+    throw new AppError("Interview not found", 404);
+  }
+  if (interview.status !== "NOT_STARTED") {
+    return interview;
+  }
 
   return prisma.interview.update({
     where: { id: interviewId },
@@ -81,7 +89,9 @@ async function saveAnswer(interviewId, questionId, questionText, answerText) {
 
 async function submitInterview(interviewId) {
   const interview = await prisma.interview.findUnique({ where: { id: interviewId } });
-  if (!interview) { throw new AppError("Interview not found", 404); }
+  if (!interview) {
+    throw new AppError("Interview not found", 404);
+  }
 
   return prisma.interview.update({
     where: { id: interviewId },
@@ -94,7 +104,9 @@ async function evaluateInterview(interviewId) {
     where: { id: interviewId },
     include: { jobOpening: true },
   });
-  if (!interview) { throw new AppError("Interview not found", 404); }
+  if (!interview) {
+    throw new AppError("Interview not found", 404);
+  }
 
   const answersDoc = await InterviewAnswers.findOne({ interviewId });
   const answers = answersDoc ? answersDoc.answers : [];
