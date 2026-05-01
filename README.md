@@ -1,196 +1,120 @@
 # HRing — AI Interviewing System
 
+HRing is an async AI-powered interviewing platform. Recruiters post jobs and generate candidate invite links; candidates record video answers; Claude evaluates responses and ranks candidates automatically.
+
 ## Tech Stack
 
-| Layer        | Technology                                      |
-|--------------|-------------------------------------------------|
-| Frontend     | React 18, Vite, Tailwind CSS v4, React Router   |
-| Backend API  | Node.js 20, Express, Prisma ORM, JWT auth       |
-| AI Service   | Python 3.11, FastAPI, Anthropic Claude API      |
-| Databases    | PostgreSQL 16 (structured data), MongoDB 7 (unstructured), Redis 7 (cache/sessions) |
-| File Storage | MinIO (S3-compatible, for resume uploads)       |
-| CI/CD        | GitHub Actions                                  |
-| Containers   | Docker + Docker Compose                         |
+| Layer | Technology |
+|-------|-----------|
+| Frontend | React 19, Vite 8, TypeScript, Tailwind CSS v4, React Router v7, TanStack Query, Zustand |
+| Auth | Supabase (GoTrue) — JWT issued by Supabase, verified by FastAPI |
+| Backend API | Python 3.11, FastAPI, SQLAlchemy 2.0, Alembic, python-jose |
+| AI | Anthropic Claude Sonnet (questions + evaluation), Claude Haiku (resume parsing), OpenAI Whisper (transcription) |
+| Database | PostgreSQL via Supabase |
+| Storage | MinIO (local) / Cloudflare R2 (production) — S3-compatible |
 
----
+## Quick Start
 
-## What Is Currently Implemented
+### Prerequisites
+- Docker + Docker Compose
+- [Supabase CLI](https://supabase.com/docs/guides/cli)
+- `.env` file (copy from `.env.example`)
 
-- **Infrastructure**: all 7 services wired in Docker Compose (postgres, mongodb, redis, minio, backend, ai-service, frontend) with healthchecks and named volumes
-- **Backend**: Express server with helmet, CORS, rate limiting, `/health` endpoint, Prisma schema with 5 models (User, JobOpening, InterviewConfig, Interview, Evaluation), database seed with admin + recruiter users
-- **AI Service**: FastAPI with 4 AI endpoints (`/parse-resume`, `/analyze-job`, `/generate-questions`, `/evaluate-response`) — all returning realistic mock data, ready to swap in real Claude API calls
-- **Frontend**: React + Tailwind scaffold with React Router, 6 placeholder pages, and an Axios API client with JWT interceptor
-- **CI**: GitHub Actions pipeline running ESLint, Prettier, Jest, and Docker image builds on every push to `main`
-
----
-
-## Prerequisites
-
-Install these before anything else:
-
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) v24+ — **required to run the full stack**
-- [Git](https://git-scm.com/)
-- [Node.js](https://nodejs.org/) v20+ — only needed if working on backend/frontend outside Docker
-- [Python](https://www.python.org/downloads/) 3.11+ — only needed if working on the AI service outside Docker
-
----
-
-## First-Time Setup (Fresh Clone)
-
-### 1. Clone the repo
-
+### First Run
 ```bash
-git clone https://github.com/YahyaAburayyan/HRing.git
-cd HRing
-```
+# 1. Start local Supabase (auth + Postgres)
+supabase start
 
-### 2. Create your local environment file
+# 2. Note the output: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_JWT_SECRET
+#    Copy them into .env
 
-**Mac / Linux / Git Bash:**
-```bash
-cp .env.example .env
-```
-
-**Windows CMD:**
-```cmd
-copy .env.example .env
-```
-
-**Windows PowerShell:**
-```powershell
-Copy-Item .env.example .env
-```
-
-> The default `.env` values work out of the box with Docker. You do not need to change anything to get started.
-
-### 3. Start all services
-
-```bash
+# 3. Start app services
 docker compose up --build
+
+# 4. Apply database migrations
+docker compose exec backend alembic upgrade head
+
+# 5. Apply Supabase auth trigger
+supabase db push
+
+# 6. Seed test accounts
+docker compose exec backend python seed.py
+
+# 7. Create MinIO bucket 'hring' at http://localhost:9001
+#    Login: minioadmin / minioadmin → create bucket named 'hring'
 ```
 
-This pulls images, builds the three custom images (backend, ai-service, frontend), and starts everything. The first run takes a few minutes. Wait until you see all containers listed as healthy/started.
+App is now at **http://localhost:5173**
 
-### 4. Run the database migration (first time only)
-
-Open a second terminal in the `HRing` folder:
-
+### Local Development (without Docker)
 ```bash
-docker compose exec backend npx prisma migrate dev --name init
+# Frontend (port 5173)
+cd frontend && npm install && npm run dev
+
+# Backend (port 8000) — run after supabase start
+cd ai-service && pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
 ```
-
-### 5. Seed the database (first time only)
-
-```bash
-docker compose exec backend node prisma/seed.js
-```
-
-This creates two users you can log in with:
-
-| Email                 | Password    | Role      |
-|-----------------------|-------------|-----------|
-| admin@hring.com       | password123 | ADMIN     |
-| recruiter@hring.com   | password123 | RECRUITER |
-
-### 6. Open the app
-
-| Service         | URL                           |
-|-----------------|-------------------------------|
-| Frontend        | http://localhost:5173         |
-| Backend API     | http://localhost:3000         |
-| Backend Health  | http://localhost:3000/health  |
-| AI Service Docs | http://localhost:8000/docs    |
-| MinIO Console   | http://localhost:9001         |
-
-MinIO console credentials: `minioadmin` / `minioadmin`
-
----
-
-## Pulling Updates (After a Teammate Pushes)
-
-```bash
-git pull origin main
-docker compose up --build
-```
-
-If a teammate added a new database migration, also run:
-
-```bash
-docker compose exec backend npx prisma migrate dev
-```
-
-If new environment variables were added to `.env.example`, manually copy them into your `.env`.
-
----
-
-## Stopping and Restarting
-
-```bash
-# Stop all containers (keeps data volumes)
-docker compose down
-
-# Stop and DELETE all data (full reset)
-docker compose down -v
-
-# Restart without rebuilding
-docker compose up
-```
-
----
 
 ## Project Structure
 
 ```
 HRing/
-├── frontend/                   # React + Vite + Tailwind CSS
-│   ├── src/
-│   │   ├── pages/              # Route-level page components
-│   │   ├── services/api.js     # Axios client with JWT interceptor
-│   │   └── App.jsx             # React Router setup
-│   └── Dockerfile
-│
-├── backend/                    # Node.js + Express REST API
-│   ├── src/index.js            # Server entry point
-│   ├── prisma/
-│   │   ├── schema.prisma       # PostgreSQL schema (Prisma ORM)
-│   │   └── seed.js             # Dev seed data
-│   └── Dockerfile
-│
-├── ai-service/                 # Python FastAPI — Claude AI integration
+├── frontend/               # React 19 + TypeScript SPA
+│   └── src/
+│       ├── pages/          # Route pages (all .tsx)
+│       ├── services/api.ts # Axios client + typed API helpers
+│       ├── stores/         # Zustand auth store
+│       ├── context/        # AuthContext (Supabase session)
+│       └── lib/            # supabase.ts, utils.ts
+├── ai-service/             # FastAPI unified backend
 │   ├── app/
-│   │   ├── main.py             # FastAPI entry point
-│   │   ├── config.py           # Env config (reads ANTHROPIC_API_KEY)
-│   │   ├── routers/ai_router.py# /parse-resume, /analyze-job, etc.
-│   │   └── models/schemas.py   # Pydantic request/response models
-│   └── Dockerfile
-│
-├── .github/workflows/ci.yml    # GitHub Actions CI pipeline
-├── docker-compose.yml          # All 7 services wired together
-├── .env                        # Your local env variables (git-ignored)
-├── .env.example                # Env template (committed — edit to add new vars here)
-└── README.md
+│   │   ├── models/         # SQLAlchemy models (7 tables)
+│   │   ├── schemas/        # Pydantic request/response schemas
+│   │   ├── routers/        # auth, jobs, interviews, candidates, admin
+│   │   ├── services/       # storage, resume_parser, question_generator,
+│   │   │                   # evaluator, transcriber, aggregator
+│   │   └── scoring/        # Weight constants (tech 40%, comm 30%, exp 30%)
+│   ├── alembic/            # Database migrations
+│   └── seed.py             # Creates test recruiter + admin via Supabase API
+├── supabase/
+│   └── migrations/         # Profile trigger SQL
+└── docker-compose.yml      # supabase-db, supabase-auth, backend, frontend, minio
 ```
 
----
+## Candidate Interview Flow
 
-## Development Notes
+1. Recruiter generates invite link for a job → shares with candidate
+2. Candidate opens `/interview/:token`:
+   - **Consent** — provides name, email, accepts privacy consent
+   - **System check** — tests camera/microphone (5s preview)
+   - **Resume upload** — PDF or DOCX (max 5 MB)
+   - **AI prepares questions** — Claude Haiku parses resume, Claude Sonnet generates 5-7 tailored questions (~30-60s)
+   - **Video recording** — records answer per question via MediaRecorder; text fallback if camera denied
+   - **Submit** — background pipeline runs: Whisper transcription → Claude evaluation → score aggregation
+3. Recruiter views `/jobs/:id/results` — ranked candidates with overall/technical/communication/experience scores, AI summary, strengths/weaknesses, per-question breakdown
 
-- **Mock AI mode**: `ANTHROPIC_API_KEY=mock-key-for-development` (the default) makes the AI service return hardcoded realistic responses. No real API key is needed for development.
-- **AI Swagger UI**: visit http://localhost:8000/docs to browse and test all AI endpoints interactively in the browser.
-- **Prisma Studio**: visual database browser — run `docker compose exec backend npx prisma studio` then open http://localhost:5555.
-- **Hot reload**: the frontend supports HMR automatically. For backend changes outside Docker, run `npm run dev` in `backend/` with nodemon.
-- **Adding a new env variable**: add it to `.env.example` with a placeholder value AND to your own `.env` with the real value. Never commit `.env`.
+## Scoring
 
----
+| Dimension | Weight | Source |
+|-----------|--------|--------|
+| Technical | 40% | Depth scores on technical questions |
+| Communication | 30% | Clarity scores across all questions |
+| Experience | 30% | Relevance scores on behavioral questions |
 
-## Team
+Overall score = `0.4×technical + 0.3×communication + 0.3×experience`
 
-| Name | Role |
-|------|------|
-| Yahia Aburayyan | Full-stack & AI integration |
+## Environment Variables
 
----
-
-## CI Status
-
-[![CI](https://github.com/YahyaAburayyan/HRing/actions/workflows/ci.yml/badge.svg)](https://github.com/YahyaAburayyan/HRing/actions/workflows/ci.yml)
+| Variable | Used by | Description |
+|----------|---------|-------------|
+| `SUPABASE_JWT_SECRET` | backend | Verify Supabase JWTs |
+| `SUPABASE_SERVICE_ROLE_KEY` | seed.py | Create users via admin API |
+| `VITE_SUPABASE_URL` | frontend | Supabase Auth URL |
+| `VITE_SUPABASE_ANON_KEY` | frontend | Supabase public key |
+| `ANTHROPIC_API_KEY` | backend | Claude API (questions + eval) |
+| `OPENAI_API_KEY` | backend | Whisper transcription |
+| `R2_ENDPOINT_URL` | backend | MinIO endpoint (`http://localhost:9000`) |
+| `R2_ACCESS_KEY_ID` | backend | MinIO access key |
+| `R2_SECRET_ACCESS_KEY` | backend | MinIO secret |
+| `R2_BUCKET` | backend | Bucket name (`hring`) |

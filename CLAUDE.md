@@ -4,104 +4,116 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Project Is
 
-HRing is an AI-powered interviewing platform. Recruiters create job openings and invite candidates; the AI service generates tailored interview questions, evaluates responses, and scores candidates. The system uses Claude (via the `anthropic` Python SDK) in the AI service for all intelligence tasks.
+HRing is an AI-powered interviewing platform. Recruiters create job openings and invite candidates via unique links; the AI service generates tailored interview questions (Claude Sonnet), transcribes video responses (OpenAI Whisper), evaluates answers (Claude Sonnet), and produces ranked candidate scorecards. Auth is handled by Supabase (GoTrue). Storage uses MinIO locally (Cloudflare R2 in production).
 
 ## Development Commands
 
 ### Start Everything (Recommended)
 ```bash
+supabase start          # starts local Supabase auth + Postgres
 docker compose up --build
 ```
-Services: frontend (5173), backend API (3000), AI service (8000), PostgreSQL (5432), MongoDB (27017), Redis (6379), MinIO (9000/9001).
+Services: frontend (5173), FastAPI backend (8000), Supabase DB (54322), Supabase Auth (54324), MinIO (9000/9001).
 
-### First-Time Database Setup
+### First-Time Setup
 ```bash
-docker compose exec backend npx prisma migrate dev --name init
-docker compose exec backend node prisma/seed.js
+# Apply trigger migration
+supabase db push
+
+# Run Alembic migrations
+cd ai-service && alembic upgrade head
+
+# Seed test users (requires SUPABASE_SERVICE_ROLE_KEY in .env)
+cd ai-service && python seed.py
+
+# Create MinIO bucket 'hring' via http://localhost:9001 (minioadmin / minioadmin)
 ```
-Seed creates `admin@hring.com` and `recruiter@hring.com` (both password: `password123`).
 
 ### Local Development (Outside Docker)
 ```bash
-# Backend
-cd backend && npm run dev        # nodemon, port 3000
-
-# Frontend  
+# Frontend
 cd frontend && npm run dev       # Vite HMR, port 5173
 
-# AI service
+# FastAPI backend
 cd ai-service && uvicorn app.main:app --reload --port 8000
 ```
 
 ### Linting & Formatting
 ```bash
-# Backend
-cd backend && npm run lint       # ESLint
-cd backend && npm run format     # Prettier
-
 # Frontend
 cd frontend && npm run lint      # ESLint
+cd frontend && npm run build     # tsc -b && vite build (catches TS errors)
 
-# AI service
+# AI service / backend
 cd ai-service && ruff check .    # Python linting
-```
-
-### Tests
-```bash
-cd backend && npm test           # Jest (--passWithNoTests, no tests yet)
 ```
 
 ### Database CLI
 ```bash
-docker compose exec backend npx prisma studio      # GUI at localhost:5555
-docker compose exec backend npx prisma migrate dev # Apply new migrations
+supabase studio                                      # Studio UI at :54323
+cd ai-service && alembic revision --autogenerate -m "name"
+cd ai-service && alembic upgrade head
 ```
 
 ## Architecture
 
-### Three Services
+### Two Services (Node.js backend was deleted in Phase 5)
 
-**`/frontend`** — React 19 + Vite 8 SPA, JavaScript (no TypeScript). Tailwind v4 via `@tailwindcss/vite` (no `tailwind.config.js`). React Router v7. Axios client in `src/services/api.js` auto-attaches JWT from localStorage and redirects to `/login` on 401. Vite proxies `/api/*` → `http://localhost:3000`.
+**`/frontend`** — React 19 + Vite 8 SPA, **TypeScript** (all `.tsx`/`.ts`). Tailwind v4 via `@tailwindcss/vite` (no `tailwind.config.js`). React Router v7. TanStack Query for server state. Zustand for auth store (`src/stores/authStore.ts`). Supabase JS SDK for auth. Axios client in `src/services/api.ts` reads Supabase session token and attaches it as `Authorization: Bearer`. Vite proxies `/api/*` → `http://localhost:8000`.
 
-**`/backend`** — Node.js 20 + Express 4, JavaScript. Uses Prisma for PostgreSQL and Mongoose for MongoDB. JWT auth (bcryptjs for hashing, jsonwebtoken). Structure: `src/controllers/`, `src/routes/`, `src/middleware/`, `src/services/` — all currently empty placeholders ready to be filled in.
-
-**`/ai-service`** — Python 3.11 + FastAPI. Uses the Anthropic SDK. When `ANTHROPIC_API_KEY=mock-key-for-development`, endpoints return hardcoded mock data. All 4 AI endpoints are currently mocked with `TODO` comments; real Claude calls go here.
+**`/ai-service`** — Python 3.11 + FastAPI. This is the **unified backend** (replaced the old Node.js service). SQLAlchemy 2.0 + Alembic for Postgres. Auth via `python-jose` verifying Supabase JWTs (HS256, audience="authenticated"). All AI calls are real (Claude Sonnet for questions + evaluation, Claude Haiku for resume parsing, OpenAI Whisper for transcription). boto3 connects to MinIO (S3-compatible, same API as Cloudflare R2).
 
 ### Data Layer
 
-- **PostgreSQL** via Prisma — structured data: `User`, `JobOpening`, `InterviewConfig`, `Interview`, `Evaluation`. Schema at `backend/prisma/schema.prisma`.
-- **MongoDB** via Mongoose — unstructured/document data (no models defined yet).
-- **Redis** via ioredis — caching/sessions (not yet used).
-- **MinIO** — S3-compatible file storage for resumes (AWS SDK v3 installed, not yet wired up).
+- **PostgreSQL** via Supabase (port 54322 locally) — all structured data via SQLAlchemy models in `app/models/`. 7 tables: `profiles`, `jobs`, `candidates`, `interviews`, `questions`, `responses`, `evaluations`. Migrations via Alembic.
+- **Supabase Auth (GoTrue)** — user registration/login at port 54324. A trigger (`supabase/migrations/`) auto-creates a `profiles` row on signup. JWT secret shared between GoTrue and FastAPI.
+- **MinIO** — local substitute for Cloudflare R2. Bucket: `hring`. Stores resumes (`resumes/`) and video responses (`videos/`).
 
 ### Key Data Flow
-1. Recruiter creates a `JobOpening` → backend stores in PostgreSQL
-2. Backend calls AI service `POST /api/ai/generate-questions` with job description
-3. Candidate receives invite link with unique `Interview.token`
-4. Candidate answers via `/interview/:token` page
-5. Backend calls AI service `POST /api/ai/evaluate-response` per answer
-6. Results stored in `Evaluation` model and shown at `/results/:interviewId`
+1. Recruiter creates `Job` → FastAPI stores in Postgres
+2. Recruiter clicks "Generate Invite Link" → FastAPI creates `Interview` row with unique `invitation_token`
+3. Candidate opens `/interview/:token` → consents + provides name/email → uploads resume
+4. FastAPI background task: parse resume (Claude Haiku via tool-use) + generate 5-7 questions (Claude Sonnet) → stored in `questions` table
+5. Candidate records video answers per question (MediaRecorder API) or types text fallback
+6. Candidate submits → FastAPI background pipeline: Whisper transcription → Claude Sonnet evaluation per answer → `aggregator.py` computes weighted scores → `evaluations` row created, `processing_status = "done"`
+7. Recruiter visits `/jobs/:id/results` → ranked candidates with scores, strengths/weaknesses, per-question breakdown
 
 ### Frontend Routes
-| Path | Page | Notes |
-|------|------|-------|
-| `/login` | LoginPage | JWT token stored in localStorage |
-| `/dashboard` | DashboardPage | Main recruiter view |
-| `/jobs` | JobsPage | Job opening list |
-| `/jobs/:id` | JobDetailPage | Job + candidates |
-| `/interview/:token` | InterviewPage | Candidate-facing |
-| `/results/:interviewId` | CandidateResultsPage | Post-interview |
+| Path | Page | Auth |
+|------|------|------|
+| `/` | LandingPage | public |
+| `/login` | LoginPage | public |
+| `/register` | RegisterPage | public |
+| `/dashboard` | DashboardPage | recruiter |
+| `/jobs` | JobsPage | recruiter |
+| `/jobs/:id` | JobDetailPage | recruiter |
+| `/jobs/:id/results` | RecruiterResultsPage | recruiter |
+| `/interview/:token` | CandidateInterviewPage | public (token-based) |
+| `/admin` | AdminDashboardPage | admin role only |
 
-### CI Pipeline
-GitHub Actions (`.github/workflows/ci.yml`) runs on every push/PR to `main`: ESLint + Prettier + Jest for backend, Ruff for AI service, Vite build for frontend, Docker build for all three.
+### FastAPI Routes (`/api/v1/...`)
+| Router | Key Endpoints |
+|--------|--------------|
+| `auth.py` | `GET /auth/me` |
+| `jobs.py` | `GET/POST /jobs`, `GET/PATCH/DELETE /jobs/{id}`, `POST /jobs/{id}/invitations`, `GET /jobs/{id}/interviews` |
+| `interviews.py` | `GET /interview/{token}`, `POST /interview/{token}/start`, `POST /interview/{token}/resume`, `GET /interview/{token}/questions`, `POST /interview/{token}/responses/{qid}/video`, `POST /interview/{token}/responses/{qid}/text`, `POST /interview/{token}/submit` |
+| `candidates.py` | `GET /jobs/{id}/results`, `GET /interviews/{id}/detail` |
+| `admin.py` | `GET /admin/stats` (admin role only) |
 
 ## Environment
 
-Copy `.env.example` to `.env` — the defaults connect to Docker Compose services without changes. Set a real `ANTHROPIC_API_KEY` to enable live AI; leave it as `mock-key-for-development` to use mock responses.
+Copy `.env.example` to `.env`. Key variables:
+- `SUPABASE_JWT_SECRET` — from `supabase start` output
+- `SUPABASE_ANON_KEY` — used by frontend (`VITE_SUPABASE_ANON_KEY`)
+- `SUPABASE_SERVICE_ROLE_KEY` — used by seed.py
+- `ANTHROPIC_API_KEY` — real Claude calls (Sonnet + Haiku)
+- `OPENAI_API_KEY` — Whisper transcription
+- MinIO: `R2_ENDPOINT_URL=http://localhost:9000`, `R2_ACCESS_KEY_ID=minioadmin`, `R2_SECRET_ACCESS_KEY=minioadmin`, `R2_BUCKET=hring`
 
 ## Conventions
 
-- Backend uses CommonJS (`require`/`module.exports`), not ESM — ESLint config enforces this.
-- Backend Prettier: 100-char line width, 2-space indent, trailing commas (ES5), semicolons required.
-- No TypeScript anywhere — all `.js` and `.jsx`.
-- Prisma enums: `Role` (RECRUITER, MANAGER, ADMIN), `JobStatus` (DRAFT, ACTIVE, CLOSED, EXPIRED), `InterviewStatus` (NOT_STARTED, IN_PROGRESS, SUBMITTED, EXPIRED, EVALUATED).
+- **Frontend**: TypeScript everywhere (`.tsx`/`.ts`), no `.jsx` or `.js` source files. TanStack Query replaces `useEffect+setState` for server data. Supabase SDK for auth — not localStorage JWT. `useAuth()` from `AuthContext.tsx` returns `{ user, profile, isLoading, logout }`.
+- **Backend**: Python snake_case throughout. SQLAlchemy models in `app/models/`, Pydantic schemas in `app/schemas/`, business logic in `app/services/`. All routers registered with prefix `/api/v1` in `app/main.py`.
+- Tailwind v4: no `tailwind.config.js` — configured via `@tailwindcss/vite` plugin.
+- Scoring weights: technical 0.4, communication 0.3, experience 0.3 — see `app/scoring/config.py`.
+- **Do not** reference Prisma, MongoDB, Redis, or the old Node.js backend — they have been removed.

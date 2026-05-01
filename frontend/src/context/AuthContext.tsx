@@ -1,11 +1,12 @@
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useEffect } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { useAuthStore } from "@/stores/authStore";
 import api from "@/services/api";
 
 const AuthContext = createContext<null>(null);
 
-async function fetchProfile(userId: string) {
+async function fetchProfile() {
   const { setProfile, setLoading } = useAuthStore.getState();
   try {
     const data = await api.get("/v1/auth/me").then((r) => r.data);
@@ -24,7 +25,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
       if (session?.user) {
-        void fetchProfile(session.user.id);
+        void fetchProfile();
       } else {
         setLoading(false);
       }
@@ -32,10 +33,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    } = supabase.auth.onAuthStateChange(async (_event: string, session: Session | null) => {
       setUser(session?.user ?? null);
       if (session?.user) {
-        void fetchProfile(session.user.id);
+        void fetchProfile();
       } else {
         setProfile(null);
         setLoading(false);

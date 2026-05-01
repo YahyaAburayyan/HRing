@@ -2,9 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import "./LandingPage.css";
 
-/* ============================================================
-   Inline SVG helpers
-   ============================================================ */
 const IconSparkle = () => (
   <svg viewBox="0 0 20 20" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
     <path d="M10 2l1.5 4.5L16 8l-4.5 1.5L10 14l-1.5-4.5L4 8l4.5-1.5L10 2z" />
@@ -61,13 +58,6 @@ const IconChart = () => (
     <path d="M3 20h18" strokeLinecap="round" />
   </svg>
 );
-const IconLock = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
-    <rect x="5" y="11" width="14" height="10" rx="2" />
-    <path d="M8 11V7a4 4 0 018 0v4" strokeLinecap="round" />
-    <circle cx="12" cy="16" r="1.5" fill="currentColor" stroke="none" />
-  </svg>
-);
 const IconGlobe = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
     <circle cx="12" cy="12" r="9" />
@@ -75,9 +65,6 @@ const IconGlobe = () => (
   </svg>
 );
 
-/* ============================================================
-   HOW IT WORKS panel content
-   ============================================================ */
 const HowPanel0 = () => (
   <div className="lp-panel-body">
     <div className="lp-panel-form-row">
@@ -157,15 +144,12 @@ const HowPanel2 = () => (
 
 const howPanels = [HowPanel0, HowPanel1, HowPanel2];
 
-/* ============================================================
-   Count-up hook
-   ============================================================ */
-function useCountUp(target, duration = 1800, triggered) {
+function useCountUp(target: number, duration: number = 1800, triggered: boolean): number {
   const [value, setValue] = useState(0);
   useEffect(() => {
     if (!triggered) return;
-    let start = null;
-    const step = (ts) => {
+    let start: number | null = null;
+    const step = (ts: number) => {
       if (!start) start = ts;
       const progress = Math.min((ts - start) / duration, 1);
       setValue(Math.floor(progress * target));
@@ -176,31 +160,26 @@ function useCountUp(target, duration = 1800, triggered) {
   return value;
 }
 
-/* ============================================================
-   LANDING PAGE COMPONENT
-   ============================================================ */
 export default function LandingPage() {
   const [activeStep, setActiveStep] = useState(0);
   const [manualStep, setManualStep] = useState(false);
   const [statsVisible, setStatsVisible] = useState(false);
 
-  const statsRef = useRef(null);
-  const autoRef = useRef(null);
+  const statsRef = useRef<HTMLElement | null>(null);
+  const autoRef = useRef<number | null>(null);
 
   const count73 = useCountUp(73, 1600, statsVisible);
-  const count42 = useCountUp(42, 1600, statsVisible); // we'll show as 4.2× below
+  const count42 = useCountUp(42, 1600, statsVisible);
   const count98 = useCountUp(98, 1600, statsVisible);
 
-  /* Auto-cycle How It Works every 4s */
   useEffect(() => {
     if (manualStep) return;
-    autoRef.current = setInterval(() => {
+    autoRef.current = window.setInterval(() => {
       setActiveStep((s) => (s + 1) % 3);
     }, 4000);
-    return () => clearInterval(autoRef.current);
+    return () => { if (autoRef.current) clearInterval(autoRef.current); };
   }, [manualStep]);
 
-  /* Scroll animations via IntersectionObserver */
   useEffect(() => {
     const targets = document.querySelectorAll(
       ".lp .anim-fade-up, .lp .anim-stagger, .lp .anim-scale-in"
@@ -208,9 +187,7 @@ export default function LandingPage() {
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("in-view");
-          }
+          if (entry.isIntersecting) entry.target.classList.add("in-view");
         });
       },
       { threshold: 0.12 }
@@ -219,7 +196,6 @@ export default function LandingPage() {
     return () => observer.disconnect();
   }, []);
 
-  /* Stats count-up observer */
   useEffect(() => {
     if (!statsRef.current) return;
     const observer = new IntersectionObserver(
@@ -235,10 +211,10 @@ export default function LandingPage() {
     return () => observer.disconnect();
   }, []);
 
-  const handleStepClick = (idx) => {
+  const handleStepClick = (idx: number) => {
     setActiveStep(idx);
     setManualStep(true);
-    clearInterval(autoRef.current);
+    if (autoRef.current) clearInterval(autoRef.current);
   };
 
   const stepTabLabels = ["Job Setup", "Invite Candidates", "AI Results"];
@@ -246,9 +222,6 @@ export default function LandingPage() {
 
   return (
     <div className="lp">
-      {/* ======================================================
-          NAV
-          ====================================================== */}
       <nav className="lp-nav">
         <a href="#top" className="lp-nav-logo">
           <div className="lp-nav-logo-mark">
@@ -259,14 +232,12 @@ export default function LandingPage() {
           </div>
           HRing
         </a>
-
         <ul className="lp-nav-links">
           <li><a href="#features">Features</a></li>
           <li><a href="#how-it-works">How it works</a></li>
           <li><a href="#testimonials">Customers</a></li>
           <li><a href="#cta">Pricing</a></li>
         </ul>
-
         <div className="lp-nav-actions">
           <Link to="/login" className="lp-btn-ghost">Log in</Link>
           <Link to="/login" className="lp-btn-primary">
@@ -275,26 +246,19 @@ export default function LandingPage() {
         </div>
       </nav>
 
-      {/* ======================================================
-          HERO
-          ====================================================== */}
       <section id="top" className="lp-hero">
-        {/* Left column */}
         <div>
           <div className="lp-hero-eyebrow anim-fade-up">
             <IconSparkle /> AI-Powered Interviewing
           </div>
-
           <h1 className="anim-fade-up">
             Hire smarter.<br />
             <em>Interview at scale.</em>
           </h1>
-
           <p className="lp-hero-sub anim-fade-up">
             HRing runs AI-tailored interviews for every candidate — automatically scoring responses,
             surfacing top talent, and giving your team back hours every week.
           </p>
-
           <div className="lp-hero-ctas anim-fade-up">
             <Link to="/login" className="lp-btn-primary-lg">
               Start for free <IconArrow />
@@ -303,20 +267,16 @@ export default function LandingPage() {
               <IconPlay /> See how it works
             </a>
           </div>
-
           <p className="lp-hero-trust anim-fade-up">
             <IconCheck />
             No credit card required · Free for up to 5 interviews/mo
           </p>
         </div>
 
-        {/* Right column — mini dashboard mockup */}
         <div className="lp-hero-visual anim-scale-in">
           <div className="lp-mockup-browser">
             <div className="lp-mockup-bar">
-              <div className="lp-mockup-dots">
-                <span /><span /><span />
-              </div>
+              <div className="lp-mockup-dots"><span /><span /><span /></div>
               <div className="lp-mockup-url">app.hring.io/dashboard</div>
             </div>
             <div className="lp-mockup-body">
@@ -337,38 +297,27 @@ export default function LandingPage() {
               </div>
               <table className="lp-job-table">
                 <thead>
-                  <tr>
-                    <th>Role</th>
-                    <th>Applicants</th>
-                    <th>Status</th>
-                  </tr>
+                  <tr><th>Role</th><th>Applicants</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td>Sr. Frontend Eng.</td>
-                    <td>34</td>
+                    <td>Sr. Frontend Eng.</td><td>34</td>
                     <td><span className="lp-job-badge active">Active</span></td>
                   </tr>
                   <tr>
-                    <td>Product Designer</td>
-                    <td>21</td>
+                    <td>Product Designer</td><td>21</td>
                     <td><span className="lp-job-badge review">Review</span></td>
                   </tr>
                   <tr>
-                    <td>Data Scientist</td>
-                    <td>18</td>
+                    <td>Data Scientist</td><td>18</td>
                     <td><span className="lp-job-badge draft">Draft</span></td>
                   </tr>
                 </tbody>
               </table>
             </div>
           </div>
-
-          {/* Floating AI score card */}
           <div className="lp-score-card">
-            <div className="lp-score-card-header">
-              <IconSparkle /> AI Score
-            </div>
+            <div className="lp-score-card-header"><IconSparkle /> AI Score</div>
             <div className="lp-score-name">Alex Chen</div>
             <div className="lp-score-role">Sr. Frontend Engineer</div>
             <div className="lp-score-bar-wrap">
@@ -381,19 +330,16 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ======================================================
-          LOGOS BAR
-          ====================================================== */}
       <section className="lp-logos">
         <p className="lp-logos-eyebrow">Trusted by teams at</p>
         <div className="lp-logos-row anim-stagger">
           {[
-            { name: "Vercel",  bg: "#000", letter: "▲" },
-            { name: "Figma",   bg: "#f24e1e", letter: "F" },
-            { name: "Linear",  bg: "#5e6ad2", letter: "L" },
-            { name: "Notion",  bg: "#000", letter: "N" },
-            { name: "Stripe",  bg: "#635bff", letter: "S" },
-            { name: "Loom",    bg: "#625df5", letter: "L" },
+            { name: "Vercel", bg: "#000", letter: "▲" },
+            { name: "Figma", bg: "#f24e1e", letter: "F" },
+            { name: "Linear", bg: "#5e6ad2", letter: "L" },
+            { name: "Notion", bg: "#000", letter: "N" },
+            { name: "Stripe", bg: "#635bff", letter: "S" },
+            { name: "Loom", bg: "#625df5", letter: "L" },
           ].map((co) => (
             <div key={co.name} className="lp-logo-item">
               <div className="lp-logo-icon" style={{ background: co.bg }}>
@@ -405,90 +351,48 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ======================================================
-          STATS
-          ====================================================== */}
       <section className="lp-stats" ref={statsRef}>
         <div className="lp-stats-inner anim-stagger">
           <div className="lp-stat-cell">
-            <div className="lp-stat-number">
-              {count73}<span className="lp-stat-suffix">%</span>
-            </div>
+            <div className="lp-stat-number">{count73}<span className="lp-stat-suffix">%</span></div>
             <div className="lp-stat-label">Reduction in time-to-hire for teams using HRing</div>
           </div>
           <div className="lp-stat-cell">
-            <div className="lp-stat-number">
-              {(count42 / 10).toFixed(1)}<span className="lp-stat-suffix">×</span>
-            </div>
+            <div className="lp-stat-number">{(count42 / 10).toFixed(1)}<span className="lp-stat-suffix">×</span></div>
             <div className="lp-stat-label">More candidates reviewed per recruiter per week</div>
           </div>
           <div className="lp-stat-cell">
-            <div className="lp-stat-number">
-              {count98}<span className="lp-stat-suffix">%</span>
-            </div>
+            <div className="lp-stat-number">{count98}<span className="lp-stat-suffix">%</span></div>
             <div className="lp-stat-label">Candidate satisfaction score after AI interviews</div>
           </div>
         </div>
       </section>
 
-      {/* ======================================================
-          FEATURES
-          ====================================================== */}
       <section id="features" className="lp-features">
         <div className="lp-section-header anim-fade-up">
           <span className="lp-section-eyebrow">Features</span>
           <h2>Everything your hiring team needs</h2>
           <p>From question generation to final scoring — HRing automates the busywork so recruiters can focus on people.</p>
         </div>
-
         <div className="lp-features-grid anim-stagger">
           {[
-            {
-              icon: <IconBrain />,
-              title: "AI Question Generation",
-              desc: "Claude crafts role-specific questions from your job description — technical, behavioural, and culture-fit, calibrated to seniority.",
-            },
-            {
-              icon: <IconZap />,
-              title: "Instant Evaluation",
-              desc: "Every response is analysed in real time. Candidates get feedback; recruiters get structured scores with reasoning.",
-            },
-            {
-              icon: <IconChart />,
-              title: "Score Dashboards",
-              desc: "Compare candidates side-by-side on a shared scorecard. Filter by skill, seniority, or custom criteria.",
-            },
-            {
-              icon: <IconUsers />,
-              title: "Async Interviews",
-              desc: "Candidates answer on their schedule. No scheduling overhead, no timezone headaches — 48-hour submission window.",
-            },
-            {
-              icon: <IconShield />,
-              title: "Bias Reduction",
-              desc: "Structured rubrics and anonymised scoring help remove unconscious bias from early-stage screening.",
-            },
-            {
-              icon: <IconGlobe />,
-              title: "Global Ready",
-              desc: "Multi-language support and GDPR-compliant data handling. Hire across borders with confidence.",
-            },
+            { icon: <IconBrain />, title: "AI Question Generation", desc: "Claude crafts role-specific questions from your job description — technical, behavioural, and culture-fit, calibrated to seniority." },
+            { icon: <IconZap />, title: "Instant Evaluation", desc: "Every response is analysed in real time. Candidates get feedback; recruiters get structured scores with reasoning." },
+            { icon: <IconChart />, title: "Score Dashboards", desc: "Compare candidates side-by-side on a shared scorecard. Filter by skill, seniority, or custom criteria." },
+            { icon: <IconUsers />, title: "Async Interviews", desc: "Candidates answer on their schedule. No scheduling overhead, no timezone headaches — 48-hour submission window." },
+            { icon: <IconShield />, title: "Bias Reduction", desc: "Structured rubrics and anonymised scoring help remove unconscious bias from early-stage screening." },
+            { icon: <IconGlobe />, title: "Global Ready", desc: "Multi-language support and GDPR-compliant data handling. Hire across borders with confidence." },
           ].map((f) => (
             <div key={f.title} className="lp-feature-card">
               <div className="lp-feature-icon">{f.icon}</div>
               <h3>{f.title}</h3>
               <p>{f.desc}</p>
-              <a href="#cta" className="lp-feature-link">
-                Learn more <IconArrow />
-              </a>
+              <a href="#cta" className="lp-feature-link">Learn more <IconArrow /></a>
             </div>
           ))}
         </div>
       </section>
 
-      {/* ======================================================
-          HOW IT WORKS
-          ====================================================== */}
       <section id="how-it-works" className="lp-how">
         <div style={{ maxWidth: 1100, margin: "0 auto" }}>
           <div className="lp-section-header anim-fade-up" style={{ textAlign: "left", maxWidth: "none", marginBottom: 40 }}>
@@ -497,29 +401,14 @@ export default function LandingPage() {
             <p>Set up in minutes. Results in 48 hours.</p>
           </div>
         </div>
-
         <div className="lp-how-inner">
-          {/* Steps */}
           <div className="lp-how-steps">
             {[
-              {
-                title: "1. Create your job opening",
-                desc: "Paste your job description and choose the interview depth. HRing's AI instantly generates a tailored question set — no manual writing needed.",
-              },
-              {
-                title: "2. Invite candidates",
-                desc: "Send a unique interview link via email or your ATS. Candidates complete the async interview on their own time — no scheduling required.",
-              },
-              {
-                title: "3. Review AI-scored results",
-                desc: "Every response is automatically evaluated and scored. Review a ranked shortlist with per-question reasoning, ready for your next round.",
-              },
+              { title: "1. Create your job opening", desc: "Paste your job description and choose the interview depth. HRing's AI instantly generates a tailored question set — no manual writing needed." },
+              { title: "2. Invite candidates", desc: "Send a unique interview link via email or your ATS. Candidates complete the async interview on their own time — no scheduling required." },
+              { title: "3. Review AI-scored results", desc: "Every response is automatically evaluated and scored. Review a ranked shortlist with per-question reasoning, ready for your next round." },
             ].map((step, i) => (
-              <div
-                key={i}
-                className={`lp-step${activeStep === i ? " active" : ""}`}
-                onClick={() => handleStepClick(i)}
-              >
+              <div key={i} className={`lp-step${activeStep === i ? " active" : ""}`} onClick={() => handleStepClick(i)}>
                 <div className="lp-step-num">{i + 1}</div>
                 <div className="lp-step-content">
                   <div className="lp-step-title">{step.title}</div>
@@ -529,24 +418,15 @@ export default function LandingPage() {
             ))}
             <div className="lp-how-progress">
               {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className={`lp-how-progress-dot${activeStep === i ? " active" : ""}`}
-                />
+                <div key={i} className={`lp-how-progress-dot${activeStep === i ? " active" : ""}`} />
               ))}
             </div>
           </div>
-
-          {/* Interactive visual panel */}
           <div className="lp-how-visual anim-scale-in">
             <div className="lp-how-panel">
               <div className="lp-panel-tab-bar">
                 {stepTabLabels.map((label, i) => (
-                  <div
-                    key={label}
-                    className={`lp-panel-tab${activeStep === i ? " active" : ""}`}
-                    onClick={() => handleStepClick(i)}
-                  >
+                  <div key={label} className={`lp-panel-tab${activeStep === i ? " active" : ""}`} onClick={() => handleStepClick(i)}>
                     {label}
                   </div>
                 ))}
@@ -557,49 +437,23 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ======================================================
-          TESTIMONIALS
-          ====================================================== */}
       <section id="testimonials" className="lp-testimonials">
         <div className="lp-section-header anim-fade-up">
           <span className="lp-section-eyebrow">Customers</span>
           <h2>Loved by hiring teams</h2>
           <p>From seed-stage startups to enterprise talent orgs — HRing scales with you.</p>
         </div>
-
         <div className="lp-testi-grid anim-stagger">
           {[
-            {
-              quote: "We cut first-round screening from 3 weeks to 4 days. The AI scores are eerily accurate — candidates we'd have missed are now on our shortlist every time.",
-              name: "Priya Nair",
-              role: "Head of Talent, Vercel",
-              initials: "PN",
-              color: "#645efb",
-            },
-            {
-              quote: "HRing's async format massively improved our candidate experience. We went from 62% to 91% interview completion rate overnight.",
-              name: "Tom Eriksson",
-              role: "Engineering Manager, Linear",
-              initials: "TE",
-              color: "#06b6d4",
-            },
-            {
-              quote: "The bias-reduction scoring gave our D&I initiatives a real boost. We saw a 40% increase in diverse hires in Q1 after switching to HRing.",
-              name: "Aisha Okonkwo",
-              role: "VP People, Notion",
-              initials: "AO",
-              color: "#f97316",
-            },
+            { quote: "We cut first-round screening from 3 weeks to 4 days. The AI scores are eerily accurate — candidates we'd have missed are now on our shortlist every time.", name: "Priya Nair", role: "Head of Talent, Vercel", initials: "PN", color: "#645efb" },
+            { quote: "HRing's async format massively improved our candidate experience. We went from 62% to 91% interview completion rate overnight.", name: "Tom Eriksson", role: "Engineering Manager, Linear", initials: "TE", color: "#06b6d4" },
+            { quote: "The bias-reduction scoring gave our D&I initiatives a real boost. We saw a 40% increase in diverse hires in Q1 after switching to HRing.", name: "Aisha Okonkwo", role: "VP People, Notion", initials: "AO", color: "#f97316" },
           ].map((t) => (
             <div key={t.name} className="lp-testi-card">
-              <div className="lp-testi-stars">
-                {Array.from({ length: 5 }).map((_, i) => <IconStar key={i} />)}
-              </div>
-              <p className="lp-testi-quote">"{t.quote}"</p>
+              <div className="lp-testi-stars">{Array.from({ length: 5 }).map((_, i) => <IconStar key={i} />)}</div>
+              <p className="lp-testi-quote">&ldquo;{t.quote}&rdquo;</p>
               <div className="lp-testi-author">
-                <div className="lp-testi-avatar" style={{ background: t.color }}>
-                  {t.initials}
-                </div>
+                <div className="lp-testi-avatar" style={{ background: t.color }}>{t.initials}</div>
                 <div>
                   <div className="lp-testi-name">{t.name}</div>
                   <div className="lp-testi-role">{t.role}</div>
@@ -610,40 +464,23 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ======================================================
-          CTA
-          ====================================================== */}
       <section id="cta" className="lp-cta">
         <div className="anim-fade-up">
-          <h2>
-            Ready to hire <em>smarter?</em>
-          </h2>
-          <p>
-            Join thousands of teams using HRing to find exceptional candidates — faster, fairer, and at scale.
-          </p>
+          <h2>Ready to hire <em>smarter?</em></h2>
+          <p>Join thousands of teams using HRing to find exceptional candidates — faster, fairer, and at scale.</p>
           <div className="lp-cta-btns">
-            <Link to="/login" className="lp-btn-primary-lg">
-              Get started free <IconArrow />
-            </Link>
-            <a href="#how-it-works" className="lp-btn-secondary-lg">
-              See a demo
-            </a>
+            <Link to="/login" className="lp-btn-primary-lg">Get started free <IconArrow /></Link>
+            <a href="#how-it-works" className="lp-btn-secondary-lg">See a demo</a>
           </div>
         </div>
       </section>
 
-      {/* ======================================================
-          FOOTER
-          ====================================================== */}
       <footer className="lp-footer">
         <div className="lp-footer-top">
           <div>
             <div className="lp-footer-brand-name">HRing</div>
-            <p className="lp-footer-brand-desc">
-              AI-powered interviewing that helps teams hire smarter, faster, and more fairly.
-            </p>
+            <p className="lp-footer-brand-desc">AI-powered interviewing that helps teams hire smarter, faster, and more fairly.</p>
           </div>
-
           <div>
             <div className="lp-footer-col-title">Product</div>
             <ul className="lp-footer-links">
@@ -653,7 +490,6 @@ export default function LandingPage() {
               <li><a href="#top">Changelog</a></li>
             </ul>
           </div>
-
           <div>
             <div className="lp-footer-col-title">Company</div>
             <ul className="lp-footer-links">
@@ -663,7 +499,6 @@ export default function LandingPage() {
               <li><a href="#top">Careers</a></li>
             </ul>
           </div>
-
           <div>
             <div className="lp-footer-col-title">Legal</div>
             <ul className="lp-footer-links">
@@ -674,7 +509,6 @@ export default function LandingPage() {
             </ul>
           </div>
         </div>
-
         <div className="lp-footer-bottom">
           <span>© 2025 HRing. All rights reserved.</span>
           <div className="lp-footer-bottom-links">
