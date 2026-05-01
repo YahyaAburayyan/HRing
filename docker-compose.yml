@@ -89,7 +89,7 @@ services:
       - hring-network
     restart: unless-stopped
 
-  # React frontend
+  # React frontend (Vite dev server — proxies /api/* and /auth/v1/* internally)
   frontend:
     build:
       context: ./frontend
@@ -98,9 +98,17 @@ services:
     ports:
       - "5173:5173"
     environment:
+      # Server-side proxy targets (Docker internal network names)
+      INTERNAL_API_URL: http://hring-backend:8000
+      INTERNAL_AUTH_URL: http://hring-supabase-auth:9999
+      # Browser-side: supabase-js points at the Vite dev server itself,
+      # which proxies /auth/v1/* → GoTrue via INTERNAL_AUTH_URL above
+      VITE_SUPABASE_URL: http://localhost:5173
+      VITE_SUPABASE_ANON_KEY: local-dev-placeholder
       VITE_API_URL: http://localhost:8000
-      VITE_SUPABASE_URL: http://localhost:54321
-      VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+    depends_on:
+      - backend
+      - supabase-auth
     networks:
       - hring-network
     restart: unless-stopped
