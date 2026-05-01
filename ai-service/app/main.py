@@ -1,16 +1,25 @@
 from fastapi import FastAPI
-from app.routers import ai_router
+from fastapi.middleware.cors import CORSMiddleware
+from app.config import settings
+from app.routers import auth, jobs, interviews, admin, candidates
 
-app = FastAPI(
-    title="HRing AI Service",
-    description="AI-powered resume parsing, job analysis, question generation, and response evaluation.",
-    version="1.0.0",
+app = FastAPI(title="HRing API", version="2.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[settings.FRONTEND_URL, "http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
-# Routers
-app.include_router(ai_router.router)
+app.include_router(auth.router, prefix="/api/v1")
+app.include_router(jobs.router, prefix="/api/v1")
+app.include_router(interviews.router, prefix="/api/v1")
+app.include_router(admin.router, prefix="/api/v1")
+app.include_router(candidates.router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["Health"])
-async def health_check():
-    return {"status": "ok", "service": "hring-ai-service"}
+def health_check():
+    return {"status": "ok", "service": "hring-api"}

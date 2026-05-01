@@ -1,60 +1,49 @@
 services:
-  postgres:
-    image: postgres:16
-    container_name: hring-postgres
+  # Supabase-flavored Postgres (includes auth schema + GoTrue)
+  supabase-db:
+    image: supabase/postgres:15.1.0.117
+    container_name: hring-supabase-db
     environment:
-      POSTGRES_USER: hring
-      POSTGRES_PASSWORD: hring_dev
-      POSTGRES_DB: hring_db
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
     ports:
-      - "5432:5432"
+      - "54322:5432"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - supabase-db-data:/var/lib/postgresql/data
     networks:
       - hring-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U hring -d hring_db"]
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
     restart: unless-stopped
 
-  mongodb:
-    image: mongo:7
-    container_name: hring-mongodb
+  # GoTrue — Supabase Auth service
+  supabase-auth:
+    image: supabase/gotrue:v2.151.0
+    container_name: hring-supabase-auth
+    depends_on:
+      supabase-db:
+        condition: service_healthy
     environment:
-      MONGO_INITDB_ROOT_USERNAME: hring
-      MONGO_INITDB_ROOT_PASSWORD: hring_dev
-      MONGO_INITDB_DATABASE: hring
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://postgres:postgres@supabase-db:5432/postgres?sslmode=disable
+      GOTRUE_SITE_URL: http://localhost:5173
+      GOTRUE_URI_ALLOW_LIST: http://localhost:5173
+      GOTRUE_JWT_SECRET: ${SUPABASE_JWT_SECRET}
+      GOTRUE_JWT_EXP: 3600
+      API_EXTERNAL_URL: http://localhost:54321
+      PORT: 9999
+      GOTRUE_SMTP_ADMIN_EMAIL: admin@hring.com
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
     ports:
-      - "27017:27017"
-    volumes:
-      - mongo-data:/data/db
+      - "54324:9999"
     networks:
       - hring-network
-    healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
     restart: unless-stopped
 
-  redis:
-    image: redis:7-alpine
-    container_name: hring-redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis-data:/data
-    networks:
-      - hring-network
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
+  # MinIO — local substitute for Cloudflare R2 (same S3 API)
   minio:
     image: minio/minio
     container_name: hring-minio
@@ -71,21 +60,28 @@ services:
     command: server /data --console-address ":9001"
     restart: unless-stopped
 
+  # FastAPI backend (replaces Node.js backend + old ai-service)
   backend:
     build:
-      context: ./backend
+      context: ./ai-service
       dockerfile: Dockerfile
     container_name: hring-backend
     ports:
-      - "3000:3000"
-    env_file:
-      - .env
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@supabase-db:5432/postgres
+      SUPABASE_URL: http://supabase-auth:9999
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      R2_ENDPOINT_URL: http://minio:9000
+      R2_ACCESS_KEY_ID: minioadmin
+      R2_SECRET_ACCESS_KEY: minioadmin
+      R2_BUCKET: hring
+      FRONTEND_URL: http://localhost:5173
     depends_on:
-      postgres:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
-      redis:
+      supabase-db:
         condition: service_healthy
       minio:
         condition: service_started
@@ -93,19 +89,7 @@ services:
       - hring-network
     restart: unless-stopped
 
-  ai-service:
-    build:
-      context: ./ai-service
-      dockerfile: Dockerfile
-    container_name: hring-ai-service
-    ports:
-      - "8000:8000"
-    env_file:
-      - .env
-    networks:
-      - hring-network
-    restart: unless-stopped
-
+  # React frontend
   frontend:
     build:
       context: ./frontend
@@ -114,7 +98,9 @@ services:
     ports:
       - "5173:5173"
     environment:
-      - API_TARGET=http://backend:3000
+      VITE_API_URL: http://localhost:8000
+      VITE_SUPABASE_URL: http://localhost:54321
+      VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
     networks:
       - hring-network
     restart: unless-stopped
@@ -124,7 +110,5 @@ networks:
     driver: bridge
 
 volumes:
-  postgres-data:
-  mongo-data:
-  redis-data:
+  supabase-db-data:
   minio-data:

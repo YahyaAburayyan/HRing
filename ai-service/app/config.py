@@ -1,17 +1,20 @@
-from dotenv import load_dotenv
-import os
-
-load_dotenv()
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings:
-    ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "mock-key-for-development")
-    APP_ENV: str = os.getenv("APP_ENV", "development")
-    LOG_LEVEL: str = os.getenv("LOG_LEVEL", "info")
+class Settings(BaseSettings):
+    DATABASE_URL: str = "postgresql://postgres:postgres@localhost:54322/postgres"
+    SUPABASE_URL: str = "http://localhost:54321"
+    SUPABASE_JWT_SECRET: str = "super-secret-jwt-token-with-at-least-32-characters-long"
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    ANTHROPIC_API_KEY: str = "mock-key-for-development"
+    OPENAI_API_KEY: str = ""
+    R2_ENDPOINT_URL: str = "http://minio:9000"
+    R2_ACCESS_KEY_ID: str = "minioadmin"
+    R2_SECRET_ACCESS_KEY: str = "minioadmin"
+    R2_BUCKET: str = "hring"
+    FRONTEND_URL: str = "http://localhost:5173"
 
-    @property
-    def is_mock(self) -> bool:
-        return self.ANTHROPIC_API_KEY == "mock-key-for-development"
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
 settings = Settings()

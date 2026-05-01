@@ -1,0 +1,384 @@
+import io
+from datetime import datetime, timezone
+from uuid import UUID
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, BackgroundTasks
+from sqlalchemy.orm import Session
+from app.dependencies import get_db
+from app.models.interview import Interview
+from app.models.candidate import Candidate
+from app.models.job import Job
+from app.models.question import Question
+from app.models.response import Response
+from app.schemas.interview import InterviewStart, InterviewWithDetails, TextAnswerSubmit
+from app.schemas.question import QuestionRead
+
+router = APIRouter(tags=["Interviews"])
+
+ALLOWED_RESUME_TYPES = {"application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+MAX_RESUME_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def _interview_or_404(token: str, db: Session) -> Interview:
+    interview = db.query(Interview).filter(Interview.invitation_token == token).first()
+    if not interview:
+        raise HTTPException(status_code=404, detail="Interview not found")
+    return interview
+
+
+def _check_and_expire(interview: Interview, db: Session) -> Interview:
+    if interview.status in ("submitted", "expired", "failed"):
+        return interview
+    job = db.query(Job).filter(Job.id == interview.job_id).first()
+    if job and job.deadline and datetime.now(timezone.utc) > job.deadline:
+        interview.status = "expired"
+        db.commit()
+    return interview
+
+
+@router.get("/interview/{token}", response_model=InterviewWithDetails)
+def get_interview(token: str, db: Session = Depends(get_db)):
+    interview = _interview_or_404(token, db)
+    interview = _check_and_expire(interview, db)
+    job = db.query(Job).filter(Job.id == interview.job_id).first()
+    candidate = db.query(Candidate).filter(Candidate.id == interview.candidate_id).first() if interview.candidate_id else None
+
+    return InterviewWithDetails(
+        id=interview.id,
+        job_id=interview.job_id,
+        candidate_id=interview.candidate_id,
+        invitation_token=interview.invitation_token,
+        status=interview.status,
+        processing_status=interview.processing_status,
+        consent_accepted_at=interview.consent_accepted_at,
+        started_at=interview.started_at,
+        submitted_at=interview.submitted_at,
+        job_title=job.title if job else None,
+        job_description=job.description if job else None,
+        candidate_full_name=candidate.full_name if candidate else None,
+        candidate_email=candidate.email if candidate else None,
+    )
+
+
+@router.post("/interview/{token}/start", response_model=InterviewWithDetails)
+def start_interview(token: str, body: InterviewStart, db: Session = Depends(get_db)):
+    interview = _interview_or_404(token, db)
+    interview = _check_and_expire(interview, db)
+
+    if interview.status == "expired":
+        raise HTTPException(status_code=410, detail="Interview link has expired")
+    if not body.consent_accepted:
+        raise HTTPException(status_code=400, detail="Consent must be accepted")
+    if interview.status not in ("not_started",):
+        raise HTTPException(status_code=409, detail="Interview already started")
+
+    candidate = Candidate(full_name=body.full_name, email=body.email)
+    db.add(candidate)
+    db.flush()
+
+    interview.candidate_id = candidate.id
+    interview.consent_accepted_at = datetime.now(timezone.utc)
+    interview.status = "in_progress"
+    interview.started_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(interview)
+
+    job = db.query(Job).filter(Job.id == interview.job_id).first()
+    return InterviewWithDetails(
+        id=interview.id,
+        job_id=interview.job_id,
+        candidate_id=interview.candidate_id,
+        invitation_token=interview.invitation_token,
+        status=interview.status,
+        processing_status=interview.processing_status,
+        consent_accepted_at=interview.consent_accepted_at,
+        started_at=interview.started_at,
+        submitted_at=interview.submitted_at,
+        job_title=job.title if job else None,
+        job_description=job.description if job else None,
+        candidate_full_name=candidate.full_name,
+        candidate_email=candidate.email,
+    )
+
+
+@router.post("/interview/{token}/resume")
+async def upload_resume(
+    token: str,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    interview = _interview_or_404(token, db)
+    if interview.status != "in_progress":
+        raise HTTPException(status_code=409, detail="Interview not in progress")
+    if interview.candidate_id is None:
+        raise HTTPException(status_code=400, detail="Candidate not registered yet")
+    if file.content_type not in ALLOWED_RESUME_TYPES:
+        raise HTTPException(status_code=400, detail="Only PDF and DOCX files are accepted")
+
+    file_bytes = await file.read()
+    if len(file_bytes) > MAX_RESUME_BYTES:
+        raise HTTPException(status_code=400, detail="File size exceeds 5 MB")
+
+    from app.services.storage import upload_file
+    ext = "pdf" if file.content_type == "application/pdf" else "docx"
+    key = f"resumes/{interview.candidate_id}/{interview.id}.{ext}"
+    upload_file(key, file_bytes, file.content_type)
+
+    candidate = db.query(Candidate).filter(Candidate.id == interview.candidate_id).first()
+    candidate.resume_url = key
+    db.commit()
+
+    # Parse resume + generate questions in background
+    background_tasks.add_task(
+        _parse_and_generate_questions,
+        interview_id=interview.id,
+        candidate_id=interview.candidate_id,
+        file_bytes=file_bytes,
+        mime_type=file.content_type,
+        job_id=interview.job_id,
+    )
+
+    return {"status": "uploaded", "key": key}
+
+
+async def _parse_and_generate_questions(interview_id, candidate_id, file_bytes, mime_type, job_id):
+    from app.database import SessionLocal
+    from app.services.resume_parser import parse_resume
+    from app.services.question_generator import generate_questions
+
+    db = SessionLocal()
+    try:
+        parsed = await parse_resume(file_bytes, mime_type)
+        candidate = db.query(Candidate).filter(Candidate.id == candidate_id).first()
+        if candidate:
+            candidate.parsed_resume = parsed
+            db.commit()
+
+        job = db.query(Job).filter(Job.id == job_id).first()
+        if not job:
+            return
+
+        questions_data = await generate_questions(
+            job_description=job.description,
+            required_skills=job.required_skills or [],
+            parsed_resume=parsed,
+        )
+
+        for i, q in enumerate(questions_data):
+            question = Question(
+                interview_id=interview_id,
+                order=i + 1,
+                text=q["text"],
+                type=q["type"],
+                expected_signals=q.get("expected_signals", []),
+            )
+            db.add(question)
+        db.commit()
+    except Exception:
+        pass
+    finally:
+        db.close()
+
+
+@router.get("/interview/{token}/questions", response_model=list[QuestionRead])
+def get_questions(token: str, db: Session = Depends(get_db)):
+    interview = _interview_or_404(token, db)
+    questions = (
+        db.query(Question)
+        .filter(Question.interview_id == interview.id)
+        .order_by(Question.order)
+        .all()
+    )
+    return questions
+
+
+@router.post("/interview/{token}/responses/{question_id}/video")
+async def submit_video_response(
+    token: str,
+    question_id: UUID,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    interview = _interview_or_404(token, db)
+    if interview.status != "in_progress":
+        raise HTTPException(status_code=409, detail="Interview not in progress")
+
+    question = db.query(Question).filter(
+        Question.id == question_id,
+        Question.interview_id == interview.id,
+    ).first()
+    if not question:
+        raise HTTPException(status_code=404, detail="Question not found")
+
+    file_bytes = await file.read()
+    from app.services.storage import upload_file
+    ext = "webm" if "webm" in (file.content_type or "") else "mp4"
+    key = f"videos/{interview.id}/{question_id}.{ext}"
+    upload_file(key, file_bytes, file.content_type or "video/webm")
+
+    response = db.query(Response).filter(Response.question_id == question_id).first()
+    if response:
+        response.video_url = key
+        response.submitted_at = datetime.now(timezone.utc)
+    else:
+        response = Response(question_id=question_id, video_url=key)
+        db.add(response)
+    db.commit()
+
+    return {"status": "uploaded", "key": key}
+
+
+@router.post("/interview/{token}/responses/{question_id}/text")
+def submit_text_response(
+    token: str,
+    question_id: UUID,
+    body: TextAnswerSubmit,
+    db: Session = Depends(get_db),
+):
+    interview = _interview_or_404(token, db)
+    if interview.status != "in_progress":
+        raise HTTPException(status_code=409, detail="Interview not in progress")
+
+    question = db.query(Question).filter(
+        Question.id == question_id,
+        Question.interview_id == interview.id,
+    ).first()
+    if not question:
+        raise HTTPException(status_code=404, detail="Question not found")
+
+    response = db.query(Response).filter(Response.question_id == question_id).first()
+    if response:
+        response.text_answer = body.text
+        response.submitted_at = datetime.now(timezone.utc)
+    else:
+        response = Response(question_id=question_id, text_answer=body.text)
+        db.add(response)
+    db.commit()
+
+    return {"status": "saved"}
+
+
+@router.post("/interview/{token}/submit")
+def submit_interview(
+    token: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    interview = _interview_or_404(token, db)
+    if interview.status != "in_progress":
+        raise HTTPException(status_code=409, detail="Interview not in progress")
+
+    interview.status = "submitted"
+    interview.submitted_at = datetime.now(timezone.utc)
+    interview.processing_status = "pending"
+    db.commit()
+
+    background_tasks.add_task(_run_evaluation_pipeline, interview_id=interview.id)
+
+    return {"status": "submitted"}
+
+
+async def _run_evaluation_pipeline(interview_id: UUID):
+    from app.database import SessionLocal
+    from app.services.transcriber import transcribe_video
+    from app.services.evaluator import evaluate_response
+    from app.services.aggregator import aggregate_scores
+    from app.services.storage import generate_signed_url
+    from app.models.evaluation import Evaluation
+
+    db = SessionLocal()
+    try:
+        interview = db.query(Interview).filter(Interview.id == interview_id).first()
+        if not interview:
+            return
+
+        questions = db.query(Question).filter(Question.interview_id == interview_id).order_by(Question.order).all()
+        evaluations_data = []
+
+        for question in questions:
+            response = db.query(Response).filter(Response.question_id == question.id).first()
+            if not response:
+                continue
+
+            # Transcribe video if available
+            transcript = response.transcript
+            if not transcript and response.video_url:
+                try:
+                    transcript = await transcribe_video(response.video_url)
+                    response.transcript = transcript
+                    db.commit()
+                except Exception:
+                    transcript = response.text_answer or ""
+
+            answer_text = transcript or response.text_answer or ""
+            if not answer_text:
+                continue
+
+            # Evaluate this response
+            try:
+                eval_result = await evaluate_response(
+                    question_text=question.text,
+                    expected_signals=question.expected_signals or [],
+                    answer=answer_text,
+                )
+                response.relevance_score = str(eval_result.get("relevance", 0))
+                response.clarity_score = str(eval_result.get("clarity", 0))
+                response.depth_score = str(eval_result.get("depth", 0))
+                response.evidence = eval_result.get("evidence", "")
+                response.justification = eval_result.get("justification", "")
+                db.commit()
+                evaluations_data.append({"question": question, "eval": eval_result})
+            except Exception:
+                continue
+
+        # Aggregate scores
+        scores = aggregate_scores(evaluations_data)
+
+        # Build per-question breakdown
+        breakdown = {}
+        for item in evaluations_data:
+            q = item["question"]
+            e = item["eval"]
+            breakdown[str(q.id)] = {
+                "question": q.text,
+                "type": q.type,
+                "relevance": e.get("relevance"),
+                "clarity": e.get("clarity"),
+                "depth": e.get("depth"),
+                "justification": e.get("justification"),
+            }
+
+        evaluation = db.query(Evaluation).filter(Evaluation.interview_id == interview_id).first()
+        if evaluation:
+            evaluation.technical_score = scores["technical_score"]
+            evaluation.communication_score = scores["communication_score"]
+            evaluation.experience_score = scores["experience_score"]
+            evaluation.overall_score = scores["overall_score"]
+            evaluation.per_question_breakdown = breakdown
+        else:
+            evaluation = Evaluation(
+                interview_id=interview_id,
+                technical_score=scores["technical_score"],
+                communication_score=scores["communication_score"],
+                experience_score=scores["experience_score"],
+                overall_score=scores["overall_score"],
+                strengths=[],
+                weaknesses=[],
+                per_question_breakdown=breakdown,
+            )
+            db.add(evaluation)
+
+        interview.processing_status = "done"
+        db.commit()
+
+    except Exception:
+        db = SessionLocal()
+        try:
+            interview = db.query(Interview).filter(Interview.id == interview_id).first()
+            if interview:
+                interview.processing_status = "failed"
+                db.commit()
+        finally:
+            db.close()
+    finally:
+        db.close()
