@@ -1,4 +1,3 @@
-import json
 from anthropic import AsyncAnthropic
 from app.config import settings
 
