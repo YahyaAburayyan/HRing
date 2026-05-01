@@ -24,6 +24,9 @@ services:
     container_name: hring-backend
     ports:
       - "8000:8000"
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
     environment:
       DATABASE_URL: ${DATABASE_URL}
       SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET}
