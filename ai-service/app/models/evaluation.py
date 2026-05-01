@@ -1,9 +1,8 @@
 import uuid
-from sqlalchemy import Column, Float, Text, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, Float, Text, DateTime, ForeignKey, UniqueConstraint, String
 from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
-from sqlalchemy import String
 from app.database import Base
 
 
