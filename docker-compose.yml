@@ -1,48 +1,4 @@
 services:
-  # Supabase-flavored Postgres (includes auth schema + GoTrue)
-  supabase-db:
-    image: supabase/postgres:15.1.0.117
-    container_name: hring-supabase-db
-    environment:
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
-    ports:
-      - "54322:5432"
-    volumes:
-      - supabase-db-data:/var/lib/postgresql/data
-    networks:
-      - hring-network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
-  # GoTrue — Supabase Auth service
-  supabase-auth:
-    image: supabase/gotrue:v2.151.0
-    container_name: hring-supabase-auth
-    depends_on:
-      supabase-db:
-        condition: service_healthy
-    environment:
-      GOTRUE_DB_DRIVER: postgres
-      GOTRUE_DB_DATABASE_URL: postgres://postgres:postgres@supabase-db:5432/postgres?sslmode=disable
-      GOTRUE_SITE_URL: http://localhost:5173
-      GOTRUE_URI_ALLOW_LIST: http://localhost:5173
-      GOTRUE_JWT_SECRET: ${SUPABASE_JWT_SECRET}
-      GOTRUE_JWT_EXP: 3600
-      API_EXTERNAL_URL: http://localhost:54321
-      PORT: 9999
-      GOTRUE_SMTP_ADMIN_EMAIL: admin@hring.com
-      GOTRUE_MAILER_AUTOCONFIRM: "true"
-    ports:
-      - "54324:9999"
-    networks:
-      - hring-network
-    restart: unless-stopped
-
   # MinIO — local substitute for Cloudflare R2 (same S3 API)
   minio:
     image: minio/minio
@@ -60,7 +16,7 @@ services:
     command: server /data --console-address ":9001"
     restart: unless-stopped
 
-  # FastAPI backend (replaces Node.js backend + old ai-service)
+  # FastAPI backend
   backend:
     build:
       context: ./ai-service
@@ -69,10 +25,8 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@supabase-db:5432/postgres
-      SUPABASE_URL: http://supabase-auth:9999
+      DATABASE_URL: ${DATABASE_URL}
       SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET}
-      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       R2_ENDPOINT_URL: http://minio:9000
@@ -81,15 +35,12 @@ services:
       R2_BUCKET: hring
       FRONTEND_URL: http://localhost:5173
     depends_on:
-      supabase-db:
-        condition: service_healthy
-      minio:
-        condition: service_started
+      - minio
     networks:
       - hring-network
     restart: unless-stopped
 
-  # React frontend (Vite dev server — proxies /api/* and /auth/v1/* internally)
+  # React frontend (Vite dev server — proxies /api/* to backend internally)
   frontend:
     build:
       context: ./frontend
@@ -98,17 +49,13 @@ services:
     ports:
       - "5173:5173"
     environment:
-      # Server-side proxy targets (Docker internal network names)
+      # Docker-internal proxy target for /api/* → FastAPI
       INTERNAL_API_URL: http://hring-backend:8000
-      INTERNAL_AUTH_URL: http://hring-supabase-auth:9999
-      # Browser-side: supabase-js points at the Vite dev server itself,
-      # which proxies /auth/v1/* → GoTrue via INTERNAL_AUTH_URL above
-      VITE_SUPABASE_URL: http://localhost:5173
-      VITE_SUPABASE_ANON_KEY: local-dev-placeholder
-      VITE_API_URL: http://localhost:8000
+      # Supabase cloud — supabase-js calls these directly from the browser
+      VITE_SUPABASE_URL: ${SUPABASE_URL}
+      VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
     depends_on:
       - backend
-      - supabase-auth
     networks:
       - hring-network
     restart: unless-stopped
@@ -118,5 +65,4 @@ networks:
     driver: bridge
 
 volumes:
-  supabase-db-data:
   minio-data:
