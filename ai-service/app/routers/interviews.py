@@ -282,7 +282,6 @@ async def _run_evaluation_pipeline(interview_id: UUID):
     from app.services.transcriber import transcribe_video
     from app.services.evaluator import evaluate_response
     from app.services.aggregator import aggregate_scores
-    from app.services.storage import generate_signed_url
     from app.models.evaluation import Evaluation
 
     db = SessionLocal()
