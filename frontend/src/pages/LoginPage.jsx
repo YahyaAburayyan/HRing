@@ -1,4 +1,4 @@
-import { useNavigate, Navigate } from "react-router-dom";
+import { useNavigate, Navigate, Link } from "react-router-dom";
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 
@@ -27,116 +27,191 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="bg-background text-on-background min-h-screen flex items-center justify-center p-md">
-      <main className="w-full max-w-[400px]">
-        <div className="flex flex-col items-center justify-center mb-xl">
-          <div className="h-12 w-12 bg-primary rounded-xl flex items-center justify-center shadow-sm mb-sm">
-            <span
-              className="material-symbols-outlined text-on-primary text-2xl"
-              style={{ fontVariationSettings: "'FILL' 1" }}
-            >
-              business_center
+    <div style={{ minHeight: "100vh", background: "#fcf8fa", fontFamily: "'Inter', sans-serif" }}>
+      {/* Top nav */}
+      <nav style={{
+        background: "rgba(252,248,250,0.9)",
+        backdropFilter: "blur(12px)",
+        borderBottom: "1px solid #c6c6cd",
+        height: 60,
+        display: "flex",
+        alignItems: "center",
+        padding: "0 32px",
+        position: "sticky",
+        top: 0,
+        zIndex: 50,
+      }}>
+        <Link to="/" style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          textDecoration: "none",
+          color: "#1b1b1d",
+          fontWeight: 800,
+          fontSize: 17,
+          letterSpacing: "-0.03em",
+        }}>
+          <div style={{
+            width: 28, height: 28,
+            background: "#000",
+            borderRadius: 6,
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}>
+            <span className="material-symbols-outlined" style={{ fontSize: 16, color: "#fff", fontVariationSettings: "'FILL' 1" }}>
+              work
             </span>
           </div>
-          <h1 className="font-h1 text-h1 text-primary tracking-tighter">HRing</h1>
-          <p className="font-body-base text-body-base text-on-surface-variant mt-xs">
-            Recruiter Portal
-          </p>
-        </div>
+          HRing
+        </Link>
+      </nav>
 
-        <div className="bg-surface-container-lowest rounded-xl shadow-[0_10px_15px_-3px_rgb(0,0,0,0.1)] border border-outline-variant p-xl">
-          {error && (
-            <div className="mb-lg px-md py-sm rounded-lg bg-red-50 border border-red-200 text-red-700 font-body-sm text-body-sm">
-              {error}
+      {/* Centered card */}
+      <div style={{
+        minHeight: "calc(100vh - 60px)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 24,
+      }}>
+        <div style={{ width: "100%", maxWidth: 420 }}>
+          {/* Logo + heading */}
+          <div style={{ textAlign: "center", marginBottom: 32 }}>
+            <div style={{
+              width: 52, height: 52,
+              background: "#000",
+              borderRadius: 14,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              margin: "0 auto 14px",
+              boxShadow: "0 4px 14px rgba(0,0,0,0.15)",
+            }}>
+              <span className="material-symbols-outlined" style={{ fontSize: 26, color: "#fff", fontVariationSettings: "'FILL' 1" }}>
+                business_center
+              </span>
             </div>
-          )}
+            <h1 style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.03em", color: "#1b1b1d", margin: 0 }}>
+              Welcome back
+            </h1>
+            <p style={{ fontSize: 14, color: "#45464d", marginTop: 6 }}>
+              Sign in to your HRing recruiter portal
+            </p>
+          </div>
 
-          <form onSubmit={handleSubmit} className="space-y-lg">
-            <div>
-              <label
-                className="block font-label-md text-label-md text-on-surface mb-sm"
-                htmlFor="email"
-              >
-                Email Address
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-sm flex items-center pointer-events-none">
-                  <span className="material-symbols-outlined text-outline text-lg">mail</span>
-                </div>
+          {/* Card */}
+          <div style={{
+            background: "#fff",
+            border: "1px solid #c6c6cd",
+            borderRadius: 12,
+            padding: 32,
+            boxShadow: "0 4px 24px -4px rgba(0,0,0,0.1)",
+          }}>
+            {error && (
+              <div style={{
+                marginBottom: 20,
+                padding: "10px 14px",
+                borderRadius: 8,
+                background: "#fef2f2",
+                border: "1px solid #fecaca",
+                color: "#b91c1c",
+                fontSize: 14,
+              }}>
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+              <div>
+                <label htmlFor="email" style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#1b1b1d", marginBottom: 6 }}>
+                  Email address
+                </label>
                 <input
-                  className="block w-full pl-xl pr-sm py-sm font-body-base text-body-base bg-surface-container-lowest border border-outline-variant rounded-lg text-on-surface shadow-[inset_0_2px_4px_0_rgb(0,0,0,0.05)] focus:ring-2 focus:ring-secondary focus:border-secondary transition-all"
                   id="email"
-                  name="email"
-                  placeholder="you@company.com"
-                  required
                   type="email"
+                  required
+                  placeholder="you@company.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px 12px",
+                    border: "1px solid #c6c6cd",
+                    borderRadius: 6,
+                    fontSize: 14,
+                    color: "#1b1b1d",
+                    background: "#fcf8fa",
+                    outline: "none",
+                    boxSizing: "border-box",
+                    transition: "border-color 0.15s, box-shadow 0.15s",
+                  }}
+                  onFocus={(e) => { e.target.style.borderColor = "#4b41e1"; e.target.style.boxShadow = "0 0 0 3px rgba(75,65,225,0.12)"; }}
+                  onBlur={(e) => { e.target.style.borderColor = "#c6c6cd"; e.target.style.boxShadow = "none"; }}
                 />
               </div>
-            </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-sm">
-                <label
-                  className="block font-label-md text-label-md text-on-surface"
-                  htmlFor="password"
-                >
-                  Password
-                </label>
-                <a
-                  className="font-label-md text-label-md text-secondary hover:text-secondary-container transition-colors"
-                  href="#"
-                >
-                  Forgot password?
-                </a>
-              </div>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-sm flex items-center pointer-events-none">
-                  <span className="material-symbols-outlined text-outline text-lg">lock</span>
+              <div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <label htmlFor="password" style={{ fontSize: 13, fontWeight: 600, color: "#1b1b1d" }}>
+                    Password
+                  </label>
+                  <a href="#" style={{ fontSize: 13, color: "#4b41e1", textDecoration: "none", fontWeight: 500 }}>
+                    Forgot password?
+                  </a>
                 </div>
                 <input
-                  className="block w-full pl-xl pr-sm py-sm font-body-base text-body-base bg-surface-container-lowest border border-outline-variant rounded-lg text-on-surface shadow-[inset_0_2px_4px_0_rgb(0,0,0,0.05)] focus:ring-2 focus:ring-secondary focus:border-secondary transition-all"
                   id="password"
-                  name="password"
-                  placeholder="••••••••"
-                  required
                   type="password"
+                  required
+                  placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px 12px",
+                    border: "1px solid #c6c6cd",
+                    borderRadius: 6,
+                    fontSize: 14,
+                    color: "#1b1b1d",
+                    background: "#fcf8fa",
+                    outline: "none",
+                    boxSizing: "border-box",
+                    transition: "border-color 0.15s, box-shadow 0.15s",
+                  }}
+                  onFocus={(e) => { e.target.style.borderColor = "#4b41e1"; e.target.style.boxShadow = "0 0 0 3px rgba(75,65,225,0.12)"; }}
+                  onBlur={(e) => { e.target.style.borderColor = "#c6c6cd"; e.target.style.boxShadow = "none"; }}
                 />
               </div>
-            </div>
 
-            <div className="flex items-center">
-              <input
-                className="h-4 w-4 text-secondary focus:ring-secondary border-outline-variant rounded"
-                id="remember-me"
-                name="remember-me"
-                type="checkbox"
-              />
-              <label
-                className="ml-sm block font-body-sm text-body-sm text-on-surface-variant"
-                htmlFor="remember-me"
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  width: "100%",
+                  padding: "11px",
+                  background: loading ? "#a5a0f0" : "#4b41e1",
+                  color: "#fff",
+                  border: "none",
+                  borderRadius: 6,
+                  fontSize: 15,
+                  fontWeight: 600,
+                  cursor: loading ? "not-allowed" : "pointer",
+                  letterSpacing: "0.01em",
+                  transition: "background 0.15s",
+                }}
+                onMouseEnter={(e) => { if (!loading) e.target.style.background = "#3d35c9"; }}
+                onMouseLeave={(e) => { if (!loading) e.target.style.background = "#4b41e1"; }}
               >
-                Remember me for 30 days
-              </label>
-            </div>
+                {loading ? "Signing in…" : "Sign in"}
+              </button>
+            </form>
+          </div>
 
-            <button
-              className="w-full flex justify-center py-sm px-md border border-transparent rounded-lg shadow-sm font-label-md text-label-md text-on-secondary bg-secondary hover:bg-secondary-container focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-secondary transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-              type="submit"
-              disabled={loading}
-            >
-              {loading ? "Signing in…" : "Sign In"}
-            </button>
-          </form>
+          <p style={{ textAlign: "center", marginTop: 20, fontSize: 13, color: "#76777d" }}>
+            No account?{" "}
+            <a href="#" style={{ color: "#4b41e1", textDecoration: "none", fontWeight: 500 }}>
+              Contact your administrator
+            </a>
+          </p>
         </div>
-
-        <p className="mt-lg text-center font-body-sm text-body-sm text-on-surface-variant">
-          No account? Contact your administrator.
-        </p>
-      </main>
+      </div>
     </div>
   );
 }
