@@ -10,24 +10,21 @@ HRing is an AI-powered interviewing platform. Recruiters create job openings and
 
 ### Start Everything (Recommended)
 ```bash
-supabase start          # starts local Supabase auth + Postgres
 docker compose up --build
 ```
-Services: frontend (5173), FastAPI backend (8000), Supabase DB (54322), Supabase Auth (54324), MinIO (9000/9001).
+Services: frontend (5173), FastAPI backend (8000), MinIO (9000/9001).
+Supabase runs on the cloud — no local Supabase needed.
 
-### First-Time Setup
-```bash
-# Apply trigger migration
-supabase db push
+### First-Time Setup (new teammate)
+1. Get `.env` from a teammate (never committed — contains secrets)
+2. Run `docker compose up --build`
+3. Create MinIO bucket (one-time):
+   ```bash
+   docker exec hring-minio sh -c "mc alias set local http://localhost:9000 minioadmin minioadmin && mc mb local/hring"
+   ```
+4. Register at http://localhost:5173/register
 
-# Run Alembic migrations
-cd ai-service && alembic upgrade head
-
-# Seed test users (requires SUPABASE_SERVICE_ROLE_KEY in .env)
-cd ai-service && python seed.py
-
-# Create MinIO bucket 'hring' via http://localhost:9001 (minioadmin / minioadmin)
-```
+The database tables and profile trigger already exist in Supabase cloud — no migrations needed.
 
 ### Local Development (Outside Docker)
 ```bash

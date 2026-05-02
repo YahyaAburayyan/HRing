@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Navbar from "../components/Navbar";
@@ -60,9 +61,9 @@ function GenerateLinkModal({ jobId, onClose }: { jobId: string; onClose: () => v
     setTimeout(() => setCopied(false), 2000);
   }
 
-  return (
-    <div className="fixed inset-0 bg-black/50 z-[200] flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-lg p-8">
+  return createPortal(
+    <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.5)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div style={{ background: "#fff", borderRadius: 12, boxShadow: "0 20px 60px rgba(0,0,0,0.2)", border: "1px solid #e5e7eb", width: "520px", maxWidth: "calc(100vw - 32px)", padding: 32 }}>
         <h2 className="text-xl font-bold text-gray-900 mb-2">Generate Invitation Link</h2>
         <p className="text-sm text-gray-500 mb-6">A unique interview link will be created. Share it directly with the candidate.</p>
         {error && (
@@ -95,7 +96,8 @@ function GenerateLinkModal({ jobId, onClose }: { jobId: string; onClose: () => v
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

@@ -37,10 +37,12 @@ def generate_signed_url(key: str, expires_in: int = 3600) -> str:
     if not key:
         return ""
     try:
-        return _get_client().generate_presigned_url(
+        url = _get_client().generate_presigned_url(
             "get_object",
             Params={"Bucket": settings.R2_BUCKET, "Key": key},
             ExpiresIn=expires_in,
         )
+        # Replace internal Docker hostname with browser-accessible public URL
+        return url.replace(settings.R2_ENDPOINT_URL, settings.R2_PUBLIC_URL)
     except ClientError:
         return ""

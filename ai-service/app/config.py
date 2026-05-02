@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: str = "mock-key-for-development"
     OPENAI_API_KEY: str = ""
     R2_ENDPOINT_URL: str = "http://minio:9000"
+    R2_PUBLIC_URL: str = "http://localhost:9000"
     R2_ACCESS_KEY_ID: str = "minioadmin"
     R2_SECRET_ACCESS_KEY: str = "minioadmin"
     R2_BUCKET: str = "hring"
