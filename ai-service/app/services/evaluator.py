@@ -32,13 +32,39 @@ async def evaluate_response(
     question_text: str,
     expected_signals: list,
     answer: str,
+    question_type: str = "",
+    job_description: str = "",
+    required_skills: list = None,
+    parsed_resume: dict = None,
 ) -> dict:
     client = _get_client()
     signals_str = "\n".join(f"- {s}" for s in expected_signals) if expected_signals else "None specified"
 
-    prompt = f"""Evaluate this candidate's interview answer.
+    background = "Background not available"
+    if parsed_resume:
+        yoe = parsed_resume.get("years_of_experience", "unknown")
+        skills = ", ".join((parsed_resume.get("skills") or [])[:8])
+        exps = parsed_resume.get("experience") or []
+        last_role = ""
+        if exps:
+            e = exps[0]
+            last_role = f"{e.get('title', '')} at {e.get('company', '')}"
+        background = f"{yoe} years experience."
+        if last_role:
+            background += f" Last role: {last_role}."
+        if skills:
+            background += f" Skills: {skills}"
 
-Question: {question_text}
+    skills_req = ", ".join(required_skills or []) or "not specified"
+    jd_excerpt = (job_description or "")[:300]
+
+    prompt = f"""Evaluate this candidate's answer to an interview question.
+
+Role requires: {skills_req}
+Job context: {jd_excerpt}
+Candidate background: {background}
+
+Question ({question_type}): {question_text}
 
 Expected signals in a strong answer:
 {signals_str}
@@ -46,7 +72,9 @@ Expected signals in a strong answer:
 Candidate's answer:
 {answer}
 
-Score each dimension from 0 to 10 and provide your justification."""
+Score 0-10 on relevance, clarity, depth. Consider whether the answer
+reflects the depth expected for someone with their background applying to this role.
+Specific real-world examples and evidence = higher depth score."""
 
     try:
         response = await client.messages.create(

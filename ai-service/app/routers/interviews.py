@@ -293,6 +293,8 @@ async def _run_evaluation_pipeline(interview_id: UUID):
             return
 
         questions = db.query(Question).filter(Question.interview_id == interview_id).order_by(Question.order).all()
+        job = db.query(Job).filter(Job.id == interview.job_id).first()
+        candidate = db.query(Candidate).filter(Candidate.id == interview.candidate_id).first() if interview.candidate_id else None
         evaluations_data = []
 
         for question in questions:
@@ -320,6 +322,10 @@ async def _run_evaluation_pipeline(interview_id: UUID):
                     question_text=question.text,
                     expected_signals=question.expected_signals or [],
                     answer=answer_text,
+                    question_type=question.type,
+                    job_description=job.description if job else "",
+                    required_skills=job.required_skills or [] if job else [],
+                    parsed_resume=candidate.parsed_resume if candidate else None,
                 )
                 response.relevance_score = str(eval_result.get("relevance", 0))
                 response.clarity_score = str(eval_result.get("clarity", 0))
