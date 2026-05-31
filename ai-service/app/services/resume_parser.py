@@ -92,6 +92,5 @@ async def parse_resume(file_bytes: bytes, mime_type: str) -> dict:
                 if block.type == "tool_use" and block.name == "extract_resume":
                     return block.input
         except Exception:
-            if attempt == 1:
-                raise
+            pass
     return {}

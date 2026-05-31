@@ -173,8 +173,10 @@ async def _parse_and_generate_questions(interview_id, candidate_id, file_bytes, 
             )
             db.add(question)
         db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        import traceback
+        print(f"[ERROR] _parse_and_generate_questions failed: {e}")
+        traceback.print_exc()
     finally:
         db.close()
 
