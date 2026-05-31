@@ -1,17 +1,8 @@
 import io
 import pdfplumber
 import docx
-from anthropic import AsyncAnthropic
-from app.config import settings
-
-_client = None
-
-
-def _get_client() -> AsyncAnthropic:
-    global _client
-    if _client is None:
-        _client = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
-    return _client
+from app.services.llm_client import use_groq, get_anthropic, get_groq, to_openai_tool, parse_groq_tool
+from app.services.llm_client import GROQ_MODEL
 
 
 def extract_text(file_bytes: bytes, mime_type: str) -> str:
@@ -67,13 +58,34 @@ PARSE_TOOL = {
     },
 }
 
+_PROMPT = "Extract structured data from this resume:\n\n{text}"
+
 
 async def parse_resume(file_bytes: bytes, mime_type: str) -> dict:
     text = extract_text(file_bytes, mime_type)
     if len(text.strip()) < 200:
         return {"error": "insufficient_text", "raw_text": text}
 
-    client = _get_client()
+    prompt = _PROMPT.format(text=text)
+
+    if use_groq():
+        try:
+            response = await get_groq().chat.completions.create(
+                model=GROQ_MODEL,
+                max_tokens=1024,
+                tools=[to_openai_tool(PARSE_TOOL)],
+                tool_choice={"type": "function", "function": {"name": "extract_resume"}},
+                messages=[{"role": "user", "content": prompt}],
+            )
+            result = parse_groq_tool(response, "extract_resume")
+            if result:
+                return result
+        except Exception:
+            pass
+        return {}
+
+    # Anthropic path (production)
+    client = get_anthropic()
     for attempt in range(2):
         try:
             response = await client.messages.create(
@@ -81,12 +93,7 @@ async def parse_resume(file_bytes: bytes, mime_type: str) -> dict:
                 max_tokens=1024,
                 tools=[PARSE_TOOL],
                 tool_choice={"type": "tool", "name": "extract_resume"},
-                messages=[
-                    {
-                        "role": "user",
-                        "content": f"Extract structured data from this resume:\n\n{text}",
-                    }
-                ],
+                messages=[{"role": "user", "content": prompt}],
             )
             for block in response.content:
                 if block.type == "tool_use" and block.name == "extract_resume":

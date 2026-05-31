@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_ROLE_KEY: str = ""
     ANTHROPIC_API_KEY: str = "mock-key-for-development"
     OPENAI_API_KEY: str = ""
+    GROQ_API_KEY: str = ""
     R2_ENDPOINT_URL: str = "http://minio:9000"
     R2_PUBLIC_URL: str = "http://localhost:9000"
     R2_ACCESS_KEY_ID: str = "minioadmin"

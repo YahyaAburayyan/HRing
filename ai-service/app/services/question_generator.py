@@ -1,15 +1,6 @@
 import json
-from anthropic import AsyncAnthropic
-from app.config import settings
-
-_client = None
-
-
-def _get_client() -> AsyncAnthropic:
-    global _client
-    if _client is None:
-        _client = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
-    return _client
+from app.services.llm_client import use_groq, get_anthropic, get_groq, to_openai_tool, parse_groq_tool
+from app.services.llm_client import GROQ_MODEL
 
 
 QUESTION_TOOL = {
@@ -58,7 +49,6 @@ async def generate_questions(
     required_skills: list[str],
     parsed_resume: dict,
 ) -> list[dict]:
-    client = _get_client()
     skills_str = ", ".join(required_skills) if required_skills else "not specified"
     resume_summary = json.dumps(parsed_resume, indent=2) if parsed_resume else "Not available"
 
@@ -74,8 +64,25 @@ Candidate Resume Summary:
 
 Generate a mix of technical, behavioral, and situational questions. For each question, include the expected signals a strong candidate would demonstrate."""
 
+    if use_groq():
+        try:
+            response = await get_groq().chat.completions.create(
+                model=GROQ_MODEL,
+                max_tokens=2048,
+                tools=[to_openai_tool(QUESTION_TOOL)],
+                tool_choice={"type": "function", "function": {"name": "generate_interview_questions"}},
+                messages=[{"role": "user", "content": prompt}],
+            )
+            result = parse_groq_tool(response, "generate_interview_questions")
+            if result:
+                return result.get("questions", FALLBACK_QUESTIONS)
+        except Exception:
+            pass
+        return FALLBACK_QUESTIONS
+
+    # Anthropic path (production)
     try:
-        response = await client.messages.create(
+        response = await get_anthropic().messages.create(
             model="claude-sonnet-4-6",
             max_tokens=2048,
             tools=[QUESTION_TOOL],
