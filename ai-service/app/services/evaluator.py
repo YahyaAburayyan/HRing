@@ -1,14 +1,5 @@
-from anthropic import AsyncAnthropic
-from app.config import settings
-
-_client = None
-
-
-def _get_client() -> AsyncAnthropic:
-    global _client
-    if _client is None:
-        _client = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
-    return _client
+from app.services.llm_client import use_groq, get_anthropic, get_groq, to_openai_tool, parse_groq_tool
+from app.services.llm_client import GROQ_MODEL
 
 
 EVAL_TOOL = {
@@ -37,7 +28,6 @@ async def evaluate_response(
     required_skills: list = None,
     parsed_resume: dict = None,
 ) -> dict:
-    client = _get_client()
     signals_str = "\n".join(f"- {s}" for s in expected_signals) if expected_signals else "None specified"
 
     background = "Background not available"
@@ -76,8 +66,25 @@ Score 0-10 on relevance, clarity, depth. Consider whether the answer
 reflects the depth expected for someone with their background applying to this role.
 Specific real-world examples and evidence = higher depth score."""
 
+    if use_groq():
+        try:
+            response = await get_groq().chat.completions.create(
+                model=GROQ_MODEL,
+                max_tokens=512,
+                tools=[to_openai_tool(EVAL_TOOL)],
+                tool_choice={"type": "function", "function": {"name": "evaluate_answer"}},
+                messages=[{"role": "user", "content": prompt}],
+            )
+            result = parse_groq_tool(response, "evaluate_answer")
+            if result:
+                return result
+        except Exception:
+            pass
+        return {"relevance": 5.0, "clarity": 5.0, "depth": 5.0, "evidence": "", "justification": "Evaluation unavailable"}
+
+    # Anthropic path (production)
     try:
-        response = await client.messages.create(
+        response = await get_anthropic().messages.create(
             model="claude-sonnet-4-6",
             max_tokens=512,
             tools=[EVAL_TOOL],
