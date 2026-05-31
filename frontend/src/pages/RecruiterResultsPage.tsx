@@ -6,7 +6,7 @@ import { jobsApi, type CandidateResult } from "../services/api";
 
 function ScoreCircle({ value, size = 56 }: { value: number | null; size?: number }) {
   if (value === null) return <span className="text-on-surface-variant font-label-md text-label-md">Pending</span>;
-  const pct = Math.round(value * 100);
+  const pct = Math.round(value * 10);
   const color = pct >= 70 ? "#16a34a" : pct >= 50 ? "#d97706" : "#dc2626";
   const r = (size - 8) / 2;
   const circ = 2 * Math.PI * r;
@@ -27,7 +27,7 @@ function ScoreCircle({ value, size = 56 }: { value: number | null; size?: number
 
 function ScoreBar({ label, value }: { label: string; value: number | null }) {
   if (value === null) return null;
-  const pct = Math.round(value * 100);
+  const pct = Math.round(value * 10);
   const color = pct >= 70 ? "#16a34a" : pct >= 50 ? "#d97706" : "#dc2626";
   return (
     <div className="flex items-center gap-sm">
@@ -55,7 +55,7 @@ function StatusBadge({ status }: { status: string }) {
 
 function CandidateRow({ result, rank }: { result: CandidateResult; rank: number }) {
   const [expanded, setExpanded] = useState(false);
-  const pct = result.overall_score !== null ? Math.round(result.overall_score * 100) : null;
+  const pct = result.overall_score !== null ? Math.round(result.overall_score * 10) : null;
 
   return (
     <div className="bg-surface-container-lowest border border-[#E2E8F0] rounded-xl overflow-hidden">
@@ -170,9 +170,9 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
                       <div key={i} className="bg-surface-container-low rounded-lg p-sm">
                         <p className="font-label-md text-label-md text-on-surface mb-xs">{i + 1}. {q.question}</p>
                         <div className="flex flex-wrap gap-sm">
-                          {q.relevance !== undefined && <span className="text-xs font-medium bg-white border border-[#E2E8F0] px-2 py-0.5 rounded">Relevance: {Math.round(q.relevance * 100)}%</span>}
-                          {q.clarity !== undefined && <span className="text-xs font-medium bg-white border border-[#E2E8F0] px-2 py-0.5 rounded">Clarity: {Math.round(q.clarity * 100)}%</span>}
-                          {q.depth !== undefined && <span className="text-xs font-medium bg-white border border-[#E2E8F0] px-2 py-0.5 rounded">Depth: {Math.round(q.depth * 100)}%</span>}
+                          {q.relevance !== undefined && <span className="text-xs font-medium bg-white border border-[#E2E8F0] px-2 py-0.5 rounded">Relevance: {Math.round(q.relevance * 10)}%</span>}
+                          {q.clarity !== undefined && <span className="text-xs font-medium bg-white border border-[#E2E8F0] px-2 py-0.5 rounded">Clarity: {Math.round(q.clarity * 10)}%</span>}
+                          {q.depth !== undefined && <span className="text-xs font-medium bg-white border border-[#E2E8F0] px-2 py-0.5 rounded">Depth: {Math.round(q.depth * 10)}%</span>}
                         </div>
                         {q.justification && <p className="font-body-sm text-body-sm text-on-surface-variant mt-xs italic">{q.justification}</p>}
                       </div>
@@ -181,7 +181,7 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
                 </div>
               )}
 
-              {pct !== null && <div className="pt-sm border-t border-[#E2E8F0] font-label-md text-label-md text-on-surface-variant">Overall score: <strong className="text-on-surface">{pct}%</strong></div>}
+              {pct !== null && <div className="pt-sm border-t border-[#E2E8F0] font-label-md text-label-md text-on-surface-variant">Overall score: <strong className="text-on-surface">{pct}% ({(result.overall_score ?? 0).toFixed(1)}/10)</strong></div>}
             </>
           )}
         </div>
