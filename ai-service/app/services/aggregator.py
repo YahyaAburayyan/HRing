@@ -53,3 +53,52 @@ def aggregate_scores(evaluations_data: list[dict]) -> dict:
         "experience_score": round(experience_score, 2),
         "overall_score": round(overall, 2),
     }
+
+
+def generate_summary(evaluations_data: list[dict], scores: dict) -> dict:
+    overall = scores["overall_score"]
+    technical = scores["technical_score"]
+    communication = scores["communication_score"]
+    experience = scores["experience_score"]
+
+    level = "Strong" if overall >= 7 else "Moderate" if overall >= 5 else "Weak"
+    parts = [f"{level} candidate ({overall:.1f}/10)."]
+
+    if technical >= 7:
+        parts.append("Strong technical depth.")
+    elif technical < 5:
+        parts.append("Limited technical depth.")
+    else:
+        parts.append("Technical depth is adequate.")
+
+    if communication >= 7:
+        parts.append("Clear communication.")
+    elif communication < 5:
+        parts.append("Communication needs improvement.")
+
+    if experience >= 7:
+        parts.append("Strong practical experience.")
+    elif experience < 5:
+        parts.append("Limited experience examples.")
+
+    summary = " ".join(parts)
+
+    strengths = []
+    for item in evaluations_data:
+        if len(strengths) >= 3:
+            break
+        e = item["eval"]
+        q = item["question"]
+        if e.get("depth", 0) >= 7.5 and e.get("evidence", ""):
+            strengths.append(f"{q.text[:70]}... — {e['evidence'][:100]}")
+
+    weaknesses = []
+    for item in evaluations_data:
+        if len(weaknesses) >= 2:
+            break
+        e = item["eval"]
+        q = item["question"]
+        if e.get("relevance", 10) < 5:
+            weaknesses.append(f"Weak answer to: '{q.text[:80]}...'")
+
+    return {"summary": summary, "strengths": strengths, "weaknesses": weaknesses}

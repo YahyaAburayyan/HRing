@@ -1,4 +1,3 @@
-import json
 from app.services.llm_client import use_groq, get_anthropic, get_groq, to_openai_tool, parse_groq_tool
 from app.services.llm_client import GROQ_MODEL
 
@@ -50,19 +49,36 @@ async def generate_questions(
     parsed_resume: dict,
 ) -> list[dict]:
     skills_str = ", ".join(required_skills) if required_skills else "not specified"
-    resume_summary = json.dumps(parsed_resume, indent=2) if parsed_resume else "Not available"
 
-    prompt = f"""You are an expert interviewer. Generate 5-7 tailored interview questions for a candidate.
+    experience_lines = ""
+    if parsed_resume and parsed_resume.get("experience"):
+        for exp in parsed_resume["experience"][:3]:
+            title = exp.get("title", "")
+            company = exp.get("company", "")
+            duration = exp.get("duration", "")
+            experience_lines += f"  - {title} at {company} ({duration})\n"
+
+    years_exp = parsed_resume.get("years_of_experience", "unknown") if parsed_resume else "unknown"
+    candidate_skills = ", ".join((parsed_resume.get("skills") or [])[:10]) if parsed_resume else "not specified"
+
+    prompt = f"""You are an expert interviewer. Generate 5-7 tailored interview questions.
 
 Job Description:
 {job_description}
 
 Required Skills: {skills_str}
 
-Candidate Resume Summary:
-{resume_summary}
+Candidate Profile:
+- Years of experience: {years_exp}
+- Key skills: {candidate_skills}
+- Recent roles:
+{experience_lines or "  Not provided"}
 
-Generate a mix of technical, behavioral, and situational questions. For each question, include the expected signals a strong candidate would demonstrate."""
+Instructions:
+- Where relevant, reference the candidate's actual companies or roles (e.g., "In your time at X...")
+- Match question depth to seniority: {years_exp} years of experience
+- Mix: at least 2 technical, 2 behavioral, 1 situational
+- For each question include expected_signals a strong candidate demonstrates"""
 
     if use_groq():
         try:

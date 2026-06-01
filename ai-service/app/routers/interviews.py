@@ -283,7 +283,7 @@ async def _run_evaluation_pipeline(interview_id: UUID):
     from app.database import SessionLocal
     from app.services.transcriber import transcribe_video
     from app.services.evaluator import evaluate_response
-    from app.services.aggregator import aggregate_scores
+    from app.services.aggregator import aggregate_scores, generate_summary
     from app.models.evaluation import Evaluation
 
     db = SessionLocal()
@@ -339,6 +339,7 @@ async def _run_evaluation_pipeline(interview_id: UUID):
 
         # Aggregate scores
         scores = aggregate_scores(evaluations_data)
+        summary_data = generate_summary(evaluations_data, scores)
 
         # Build per-question breakdown
         breakdown = {}
@@ -360,6 +361,9 @@ async def _run_evaluation_pipeline(interview_id: UUID):
             evaluation.communication_score = scores["communication_score"]
             evaluation.experience_score = scores["experience_score"]
             evaluation.overall_score = scores["overall_score"]
+            evaluation.summary = summary_data["summary"]
+            evaluation.strengths = summary_data["strengths"]
+            evaluation.weaknesses = summary_data["weaknesses"]
             evaluation.per_question_breakdown = breakdown
         else:
             evaluation = Evaluation(
@@ -368,8 +372,9 @@ async def _run_evaluation_pipeline(interview_id: UUID):
                 communication_score=scores["communication_score"],
                 experience_score=scores["experience_score"],
                 overall_score=scores["overall_score"],
-                strengths=[],
-                weaknesses=[],
+                summary=summary_data["summary"],
+                strengths=summary_data["strengths"],
+                weaknesses=summary_data["weaknesses"],
                 per_question_breakdown=breakdown,
             )
             db.add(evaluation)
