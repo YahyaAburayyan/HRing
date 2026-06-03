@@ -1,0 +1,61 @@
+# HRing — To Do / Not Yet Done
+
+> Read this with `FEATURES_DONE.md` and `CLAUDE.md` at the start of any session.
+> Last verified: 2026-06-03 (against `main` @ commit 673aeed).
+
+## Known cleanup / tech debt
+
+_None outstanding._ The orphaned `ai_router.py` stub (dead, unregistered mock router holding the only 4 TODO comments in the repo) was deleted on 2026-06-03. There are now no TODO/FIXME markers in active code — everything below is "not built yet," not "half-built."
+
+## Assigned sprint tasks not yet done
+
+### Aboud's task — `aboud-task.html` (NOT STARTED as of 2026-06-03)
+- [ ] **Local Whisper transcription** — replace the paid OpenAI Whisper API in `ai-service/app/services/transcriber.py` (currently `from openai import AsyncOpenAI`, `model="whisper-1"`) with the open-source `openai-whisper` package running in Docker (free, offline). Requires `openai-whisper` in `requirements.txt` and `ffmpeg` in the Dockerfile apt line. ~1h.
+- [ ] **OCR fallback for scanned PDFs** — `resume_parser.py:65` currently returns `{"error": "insufficient_text"}` when pdfplumber extracts <200 chars. Replace with a `pytesseract` + `pdf2image` OCR fallback so scanned resumes parse instead of dead-ending into generic fallback questions. Requires `pytesseract` + `pdf2image` in `requirements.txt` and `tesseract-ocr` in the Dockerfile apt line. ~1h.
+
+> Mohammad's task (`mohammad-task.html`) and Yahia's task (`yahia-task.html`) are both DONE and verified — see `FEATURES_DONE.md` (commits 00cf48e and 32fc3b4).
+
+## Partial / rough edges
+- **Groq question fallback** — when generation fails it returns a *static* 5-question set (`FALLBACK_QUESTIONS`), not personalized. Acceptable, but worth noting.
+- **Error UX** — backend fails gracefully, but candidate-facing feedback on AI failures is thin (e.g. resume parse fails silently → empty resume).
+- **Mobile UI (responsive layout)** — `CandidateInterviewPage.tsx` is built with inline styles (115 `style=` vs 9 `className`), zero media queries / Tailwind responsive prefixes. Layout uses hardcoded px and won't reflow on phones. A viewport meta tag exists, but the page itself isn't responsive → needs a responsive pass.
+
+## Functional bugs
+
+- [ ] **iOS video recording is broken** — `CandidateInterviewPage.tsx:237` hardcodes `video/webm;codecs=vp9` → `video/webm`. iOS Safari's MediaRecorder doesn't support `video/webm` at all (it outputs MP4), so `new MediaRecorder(stream, { mimeType })` throws on iPhone and the candidate is pushed to the text fallback — the core video flow never works on iOS. Fix: feature-detect and allow `video/mp4`/`video/mp4;codecs` (and let the recorder pick its default when nothing is supported). The upload path already handles `mp4` (`interviews.py:216`), so this is frontend-only. Verify on a real iPhone.
+- [ ] **CV upload must be restricted to PDF or Word only** — *mostly enforced already*: backend `interviews.py:16,114` rejects anything outside `{application/pdf, .docx}` with a 400; frontend `:206/:488` restricts the picker + drop handler to `.pdf`/`.docx`. Two gaps to close: (1) legacy `.doc` (`application/msword`, Word 97–2003) is rejected — decide whether to accept it or keep the restriction intentional and surface a clear message; (2) the backend trusts the client-supplied `content_type`, which is spoofable — harden by validating the file extension / magic bytes server-side, not just the declared MIME.
+
+## Not implemented (deferred / out of MVP scope)
+
+### Backend
+- [ ] Email notifications (interview invites, results-ready)
+- [ ] Candidate self-serve portal (candidates can't log in to see their own results)
+- [ ] Interview redo / restart for expired or failed sessions
+- [ ] Interview scheduling / calendar / availability
+- [ ] Deeper analytics (drop-off, funnel analysis beyond basic stats)
+- [ ] Multi-language support (English only)
+- [ ] API rate limiting
+
+### Frontend
+- [ ] Advanced job filtering (skills, salary range — only status + title search today)
+- [ ] Bulk operations (bulk invite, export, archive)
+- [ ] Mobile responsiveness pass (see above)
+- [ ] Accessibility (ARIA labels, keyboard nav untested)
+- [ ] Real-time updates between recruiter sessions
+
+### Infra / ops
+- [ ] Automated DB backups (not documented)
+- [ ] Monitoring / error tracking / alerting (only a basic `/health` endpoint)
+- [ ] Full CI/CD pipeline coverage (GitHub Actions exists but may not cover all stages)
+- [ ] Load / performance testing setup
+
+## Open items carried from memory
+- AI API key was previously mocked in some setups — confirm real `ANTHROPIC_API_KEY` / `GROQ_API_KEY` is wired in the current env before testing AI paths.
+- Deployment: Fly.io free tier is gone; Render free + cron-warmer is the recommended target (not yet deployed).
+
+## Suggested next steps (priority order)
+1. Fix iOS video recording codec (frontend-only, unblocks iPhone candidates).
+2. Responsive pass on the candidate interview page (real candidates are on phones).
+3. Email notifications — biggest UX gap (invites + results-ready).
+4. Surface AI-failure states to candidates/recruiters instead of silent empty results.
+5. Pick a deploy target (Render) and stand up staging.
