@@ -18,7 +18,7 @@ _None outstanding._ The orphaned `ai_router.py` stub (dead, unregistered mock ro
 ## Partial / rough edges
 - **Groq question fallback** — when generation fails it returns a *static* 5-question set (`FALLBACK_QUESTIONS`), not personalized. Acceptable, but worth noting.
 - **Error UX** — backend fails gracefully, but candidate-facing feedback on AI failures is thin (e.g. resume parse fails silently → empty resume).
-- **Mobile UI (responsive layout)** — `CandidateInterviewPage.tsx` is built with inline styles (115 `style=` vs 9 `className`), zero media queries / Tailwind responsive prefixes. Layout uses hardcoded px and won't reflow on phones. A viewport meta tag exists, but the page itself isn't responsive → needs a responsive pass.
+- [x] **Mobile UI (responsive layout)** — DONE 2026-06-04. Added a `useIsMobile()` (`matchMedia "(max-width:600px)"`) hook + `makeStyles(isMobile)` factory in `CandidateInterviewPage.tsx`, so all `S.*` styles get phone-tuned values: reduced `center`/`card`/`nav` padding (was eating ~128px horizontal on a 360px screen), smaller card radius + h1, responsive recording-card padding. Also: input/textarea font-size 14→16 to stop iOS focus auto-zoom, nav job-title now ellipsis-truncates. Verified by `tsc -b` + `vite build`. _Caveat: verified by build, not yet eyeballed on a real device/emulator at phone width — a quick visual pass is still worth doing (needs a seeded interview token to reach the gated screens)._
 
 ## Functional bugs
 
@@ -54,7 +54,6 @@ _None outstanding._ The orphaned `ai_router.py` stub (dead, unregistered mock ro
 - Deployment: Fly.io free tier is gone; Render free + cron-warmer is the recommended target (not yet deployed).
 
 ## Suggested next steps (priority order)
-1. Responsive pass on the candidate interview page (real candidates are on phones).
-2. Email notifications — biggest UX gap (invites + results-ready).
-3. Surface AI-failure states to candidates/recruiters instead of silent empty results.
-4. Pick a deploy target (Render) and stand up staging.
+1. Email notifications — biggest UX gap (invites + results-ready).
+2. Surface AI-failure states to candidates/recruiters instead of silent empty results.
+3. Pick a deploy target (Render) and stand up staging.

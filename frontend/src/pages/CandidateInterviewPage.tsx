@@ -16,31 +16,49 @@ type Screen =
 
 type RecordingState = "idle" | "recording" | "reviewing" | "uploading";
 
-const S = {
+// Tracks whether we're on a narrow (phone) viewport so styles can adapt.
+// Inline styles can't carry media queries, so we drive responsive values off this.
+function useIsMobile() {
+  const query = "(max-width: 600px)";
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== "undefined" && window.matchMedia(query).matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
+  return isMobile;
+}
+
+const makeStyles = (m: boolean) => ({
   wrap: { minHeight: "100vh", background: "#fcf8fa", fontFamily: "'Inter', sans-serif", display: "flex", flexDirection: "column" as const },
-  nav: { background: "rgba(252,248,250,0.95)", backdropFilter: "blur(12px)", borderBottom: "1px solid #c6c6cd", height: 60, display: "flex", alignItems: "center", padding: "0 32px", gap: 12 },
-  logo: { width: 28, height: 28, background: "#000", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center" },
+  nav: { background: "rgba(252,248,250,0.95)", backdropFilter: "blur(12px)", borderBottom: "1px solid #c6c6cd", height: 60, display: "flex", alignItems: "center", padding: m ? "0 16px" : "0 32px", gap: 12 },
+  logo: { width: 28, height: 28, background: "#000", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
   brand: { fontSize: 17, fontWeight: 800, letterSpacing: "-0.03em", color: "#1b1b1d" },
-  center: { flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 },
-  card: { width: "100%", maxWidth: 520, background: "#fff", border: "1px solid #c6c6cd", borderRadius: 16, padding: 40, boxShadow: "0 4px 24px -4px rgba(0,0,0,0.1)" },
-  h1: { fontSize: 22, fontWeight: 800, color: "#1b1b1d", margin: "0 0 8px" },
+  center: { flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: m ? 16 : 24 },
+  card: { width: "100%", maxWidth: 520, background: "#fff", border: "1px solid #c6c6cd", borderRadius: m ? 12 : 16, padding: m ? 24 : 40, boxShadow: "0 4px 24px -4px rgba(0,0,0,0.1)" },
+  h1: { fontSize: m ? 20 : 22, fontWeight: 800, color: "#1b1b1d", margin: "0 0 8px" },
   sub: { fontSize: 14, color: "#45464d", lineHeight: 1.6, margin: "0 0 24px" },
   label: { display: "block", fontSize: 13, fontWeight: 600, color: "#1b1b1d", marginBottom: 6 },
-  input: { width: "100%", padding: "10px 12px", border: "1px solid #c6c6cd", borderRadius: 6, fontSize: 14, color: "#1b1b1d", background: "#fcf8fa", outline: "none", boxSizing: "border-box" as const },
-  btn: (disabled?: boolean) => ({ width: "100%", padding: "11px", background: disabled ? "#a5a0f0" : "#4b41e1", color: "#fff", border: "none", borderRadius: 6, fontSize: 15, fontWeight: 600, cursor: disabled ? "not-allowed" : "pointer" }),
-  btnOutline: { width: "100%", padding: "11px", background: "transparent", color: "#4b41e1", border: "1px solid #4b41e1", borderRadius: 6, fontSize: 15, fontWeight: 600, cursor: "pointer" },
+  // fontSize 16 avoids iOS Safari's focus auto-zoom on inputs/textarea.
+  input: { width: "100%", padding: "10px 12px", border: "1px solid #c6c6cd", borderRadius: 6, fontSize: 16, color: "#1b1b1d", background: "#fcf8fa", outline: "none", boxSizing: "border-box" as const },
+  btn: (disabled?: boolean) => ({ width: "100%", padding: "12px", background: disabled ? "#a5a0f0" : "#4b41e1", color: "#fff", border: "none", borderRadius: 6, fontSize: 15, fontWeight: 600, cursor: disabled ? "not-allowed" : "pointer" }),
+  btnOutline: { width: "100%", padding: "12px", background: "transparent", color: "#4b41e1", border: "1px solid #4b41e1", borderRadius: 6, fontSize: 15, fontWeight: 600, cursor: "pointer" },
   error: { padding: "10px 14px", borderRadius: 8, background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", fontSize: 14, marginBottom: 16 },
   badge: (color: string, bg: string) => ({ display: "inline-block", padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600, color, background: bg }),
-};
+});
 
 function Navbar({ jobTitle }: { jobTitle?: string }) {
+  const S = makeStyles(useIsMobile());
   return (
     <nav style={S.nav}>
       <div style={S.logo}>
         <span className="material-symbols-outlined" style={{ fontSize: 16, color: "#fff", fontVariationSettings: "'FILL' 1" }}>work</span>
       </div>
       <span style={S.brand}>HRing</span>
-      {jobTitle && <span style={{ fontSize: 13, color: "#76777d", marginLeft: 4 }}>· {jobTitle}</span>}
+      {jobTitle && <span style={{ fontSize: 13, color: "#76777d", marginLeft: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>· {jobTitle}</span>}
     </nav>
   );
 }
@@ -57,6 +75,8 @@ function StepDots({ total, current }: { total: number; current: number }) {
 
 export default function CandidateInterviewPage() {
   const { token } = useParams<{ token: string }>();
+  const isMobile = useIsMobile();
+  const S = makeStyles(isMobile);
 
   const [screen, setScreen] = useState<Screen>("init");
   const [interview, setInterview] = useState<Interview | null>(null);
@@ -541,12 +561,12 @@ export default function CandidateInterviewPage() {
     return (
       <div style={S.wrap}>
         <Navbar jobTitle={interview?.job_title ?? undefined} />
-        <div style={{ ...S.center, alignItems: "flex-start", paddingTop: 32 }}>
+        <div style={{ ...S.center, alignItems: "flex-start", paddingTop: isMobile ? 20 : 32 }}>
           <div style={{ width: "100%", maxWidth: 640 }}>
             <StepDots total={5} current={4} />
 
             {/* Question header */}
-            <div style={{ background: "#fff", border: "1px solid #c6c6cd", borderRadius: 12, padding: "20px 24px", marginBottom: 16 }}>
+            <div style={{ background: "#fff", border: "1px solid #c6c6cd", borderRadius: 12, padding: isMobile ? "16px" : "20px 24px", marginBottom: 16 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
                 <span style={S.badge("#4b41e1", "#ede9fe")}>Q {currentQ + 1} of {questions.length}</span>
                 <span style={S.badge(q.type === "technical" ? "#0369a1" : "#7c3aed", q.type === "technical" ? "#e0f2fe" : "#ede9fe")}>{q.type}</span>
@@ -558,7 +578,7 @@ export default function CandidateInterviewPage() {
 
             {useText ? (
               /* Text fallback */
-              <div style={{ background: "#fff", border: "1px solid #c6c6cd", borderRadius: 12, padding: 24 }}>
+              <div style={{ background: "#fff", border: "1px solid #c6c6cd", borderRadius: 12, padding: isMobile ? 16 : 24 }}>
                 <label style={{ ...S.label, marginBottom: 8 }}>Your answer</label>
                 <textarea
                   rows={6}
@@ -577,7 +597,7 @@ export default function CandidateInterviewPage() {
               </div>
             ) : (
               /* Video recording */
-              <div style={{ background: "#fff", border: "1px solid #c6c6cd", borderRadius: 12, padding: 24 }}>
+              <div style={{ background: "#fff", border: "1px solid #c6c6cd", borderRadius: 12, padding: isMobile ? 16 : 24 }}>
                 {/* Live camera / preview */}
                 <div style={{ borderRadius: 10, overflow: "hidden", background: "#0f0f0f", aspectRatio: "16/9", marginBottom: 16, position: "relative" }}>
                   <video ref={videoRef} muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover", display: recState === "recording" || recState === "idle" ? "block" : "none" }} />
