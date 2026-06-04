@@ -1,26 +1,36 @@
 import io
+
 from openai import AsyncOpenAI
+
 from app.config import settings
+from app.services.llm_client import use_groq, get_groq
 from app.services.storage import download_file
 
-_client = None
+# Groq hosts Whisper behind an OpenAI-compatible API — free and cloud-based,
+# so there's no local model / torch / RAM burden on the deploy host.
+# Falls back to OpenAI's Whisper API when no GROQ_API_KEY is configured.
+GROQ_WHISPER_MODEL = "whisper-large-v3-turbo"
+OPENAI_WHISPER_MODEL = "whisper-1"
+
+_openai = None
 
 
-def _get_client() -> AsyncOpenAI:
-    global _client
-    if _client is None:
-        _client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
-    return _client
+def _get_openai() -> AsyncOpenAI:
+    global _openai
+    if _openai is None:
+        _openai = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+    return _openai
 
 
 async def transcribe_video(video_key: str) -> str:
     file_bytes = download_file(video_key)
     ext = video_key.rsplit(".", 1)[-1] if "." in video_key else "webm"
-    filename = f"audio.{ext}"
+    file_arg = (f"audio.{ext}", io.BytesIO(file_bytes), f"video/{ext}")
 
-    client = _get_client()
-    transcript = await client.audio.transcriptions.create(
-        model="whisper-1",
-        file=(filename, io.BytesIO(file_bytes), f"video/{ext}"),
-    )
-    return transcript.text
+    if use_groq():
+        client, model = get_groq(), GROQ_WHISPER_MODEL
+    else:
+        client, model = _get_openai(), OPENAI_WHISPER_MODEL
+
+    transcript = await client.audio.transcriptions.create(model=model, file=file_arg)
+    return (transcript.text or "").strip()

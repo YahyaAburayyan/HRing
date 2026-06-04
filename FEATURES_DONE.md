@@ -22,7 +22,7 @@ Full state machine, all screens wired to the backend:
 ### AI pipeline (background tasks in `ai-service/app/routers/interviews.py`)
 1. **Resume parse** — `services/resume_parser.py`: extracts PDF/DOCX text → Claude Haiku (tool use) → structured resume. Groq llama-3.3-70b fallback. Stored on Candidate.
 2. **Question generation** — `services/question_generator.py`: Claude Sonnet 4.6 generates 5–7 tailored questions (technical/behavioral/situational). **Resume-grounded** — references the candidate's real employers, roles, skills; matches depth to seniority. Static `FALLBACK_QUESTIONS` set if generation fails.
-3. **Transcription** — `services/transcriber.py`: downloads video from MinIO → OpenAI Whisper-1 → transcript saved on Response.
+3. **Transcription** — `services/transcriber.py`: downloads video from MinIO → Groq hosted Whisper (`whisper-large-v3-turbo`, free, OpenAI-compatible API) when `GROQ_API_KEY` is set, else falls back to OpenAI Whisper-1 → transcript saved on Response. Cloud-based (no local torch/ffmpeg) so it runs on the Render free tier.
 4. **Evaluation** — `services/evaluator.py`: Claude Sonnet 4.6 scores each answer on relevance/clarity/depth (0–10) with evidence quote + justification. **Contextual** — uses resume + job description + expected signals; judges depth relative to seniority.
 5. **Aggregation** — `services/aggregator.py`: pure-Python (no LLM). technical = avg depth of technical Qs, communication = avg clarity, experience = avg relevance of behavioral Qs. Overall = 0.4·tech + 0.3·comm + 0.3·exp (weights in `app/scoring/config.py`).
 6. **Heuristic summary** — `generate_summary()`: 1-sentence assessment + up to 3 strengths (depth ≥ 7.5 with evidence) + up to 2 weaknesses (relevance < 5). No LLM call.

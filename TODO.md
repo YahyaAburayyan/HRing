@@ -9,9 +9,9 @@ _None outstanding._ The orphaned `ai_router.py` stub (dead, unregistered mock ro
 
 ## Assigned sprint tasks not yet done
 
-### Aboud's task — `aboud-task.html` (NOT STARTED as of 2026-06-03)
-- [ ] **Local Whisper transcription** — replace the paid OpenAI Whisper API in `ai-service/app/services/transcriber.py` (currently `from openai import AsyncOpenAI`, `model="whisper-1"`) with the open-source `openai-whisper` package running in Docker (free, offline). Requires `openai-whisper` in `requirements.txt` and `ffmpeg` in the Dockerfile apt line. ~1h.
-- [ ] **OCR fallback for scanned PDFs** — `resume_parser.py:65` currently returns `{"error": "insufficient_text"}` when pdfplumber extracts <200 chars. Replace with a `pytesseract` + `pdf2image` OCR fallback so scanned resumes parse instead of dead-ending into generic fallback questions. Requires `pytesseract` + `pdf2image` in `requirements.txt` and `tesseract-ocr` in the Dockerfile apt line. ~1h.
+### Aboud's task — `aboud-task.html`
+- [x] **Free Whisper transcription** — DONE 2026-06-04, but via **Groq cloud Whisper** instead of the local `openai-whisper` the task spec described. Local Whisper needs ~1.5–2 GB RAM + torch and would OOM on Render's free 512 MB tier, defeating the "free" goal. Groq's hosted `whisper-large-v3-turbo` is free, cloud-based, and reuses the existing Groq client — no torch/ffmpeg, deploy-safe. `transcriber.py` now uses Groq when `GROQ_API_KEY` is set, else falls back to OpenAI Whisper-1. _Caveat: Groq free tier caps audio uploads at ~25 MB/file — fine for short answers, but very long/high-res clips could be rejected._
+- [ ] **OCR fallback for scanned PDFs** — `resume_parser.py:65` currently returns `{"error": "insufficient_text"}` when pdfplumber extracts <200 chars. Replace with a `pytesseract` + `pdf2image` OCR fallback so scanned resumes parse instead of dead-ending into generic fallback questions. Requires `pytesseract` + `pdf2image` in `requirements.txt` and `tesseract-ocr` in the Dockerfile apt line. ~1h. _Note: unlike Whisper, tesseract OCR is light enough to run locally on the deploy host._
 
 > Mohammad's task (`mohammad-task.html`) and Yahia's task (`yahia-task.html`) are both DONE and verified — see `FEATURES_DONE.md` (commits 00cf48e and 32fc3b4).
 
