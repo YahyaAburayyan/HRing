@@ -29,7 +29,7 @@ _None outstanding._ The orphaned `ai_router.py` stub (dead, unregistered mock ro
 ## Not implemented (deferred / out of MVP scope)
 
 ### Backend
-- [ ] Email notifications (interview invites, results-ready)
+- [~] Email notifications — **submission-confirmation → candidate is DONE** (2026-06-04, Gmail SMTP via `services/emailer.py`, fired from `/interview/{token}/submit`). Still pending: (a) **results-ready → recruiter** when evaluation finishes — needs the recruiter's email, which isn't in the DB (`Profile` has no email; fetch via Supabase admin API with the service-role key, no migration); (b) **invite → candidate** — needs a candidate-email field + new endpoint + UI in the invite flow. _Note: graceful-disable verified; actual Gmail delivery unverified until `SMTP_USER`/`SMTP_PASSWORD` (App Password) are set in `.env`._
 - [ ] Candidate self-serve portal (candidates can't log in to see their own results)
 - [ ] Interview redo / restart for expired or failed sessions
 - [ ] Interview scheduling / calendar / availability

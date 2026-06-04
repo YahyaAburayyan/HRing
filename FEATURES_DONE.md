@@ -53,6 +53,7 @@ Full state machine, all screens wired to the backend:
 - **LLM abstraction** — `services/llm_client.py`: uses Groq (free, llama-3.3-70b) when `GROQ_API_KEY` set, else Anthropic Claude; converts tool-use formats across providers.
 - **Docker** — `docker-compose.yml` runs frontend (5173), backend (8000), MinIO (9000/9001); passes AI keys through; runs migrations on boot; healthchecks.
 - **Frontend API client** — `frontend/src/services/api.ts`: typed axios, auto-attaches Supabase JWT, redirects to `/login` on 401.
+- **Email (transactional)** — `services/emailer.py` sends via Gmail SMTP (`aiosmtplib`, STARTTLS). Gracefully disabled (logs-and-skips) when `SMTP_USER`/`SMTP_PASSWORD` are unset. Currently wired: a **submission-confirmation** email to the candidate, fired as a background task from `POST /interview/{token}/submit`.
 
 ## Notable Recent Work
 - `00cf48e` — heuristic candidate summary + resume-grounded question generation

@@ -16,6 +16,15 @@ class Settings(BaseSettings):
     R2_BUCKET: str = "hring"
     FRONTEND_URL: str = "http://localhost:5173"
 
+    # Email (Gmail SMTP). Leave SMTP_USER / SMTP_PASSWORD empty to disable email
+    # sending — the app then logs-and-skips instead of erroring.
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""        # Gmail App Password (not your account password)
+    SMTP_FROM: str = ""            # defaults to SMTP_USER when empty
+    SMTP_FROM_NAME: str = "HRing"
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

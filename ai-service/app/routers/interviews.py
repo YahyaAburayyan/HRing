@@ -275,8 +275,30 @@ def submit_interview(
     db.commit()
 
     background_tasks.add_task(_run_evaluation_pipeline, interview_id=interview.id)
+    background_tasks.add_task(_send_submission_confirmation, interview_id=interview.id)
 
     return {"status": "submitted"}
+
+
+async def _send_submission_confirmation(interview_id: UUID):
+    """Email the candidate a 'we received your interview' confirmation."""
+    from app.database import SessionLocal
+    from app.services.emailer import send_submission_confirmation
+
+    db = SessionLocal()
+    try:
+        interview = db.query(Interview).filter(Interview.id == interview_id).first()
+        if not interview or not interview.candidate_id:
+            return
+        candidate = db.query(Candidate).filter(Candidate.id == interview.candidate_id).first()
+        if not candidate or not candidate.email:
+            return
+        job = db.query(Job).filter(Job.id == interview.job_id).first()
+        await send_submission_confirmation(
+            candidate.email, candidate.full_name, job.title if job else "",
+        )
+    finally:
+        db.close()
 
 
 async def _run_evaluation_pipeline(interview_id: UUID):
