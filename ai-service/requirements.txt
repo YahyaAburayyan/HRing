@@ -21,6 +21,8 @@ openai==1.35.0  # Groq client (llm_client.py) + Whisper transcription fallback
 # File parsing
 pdfplumber==0.11.1
 python-docx==1.1.2
+pytesseract==0.3.13  # OCR fallback for scanned PDFs (needs tesseract-ocr in Dockerfile)
+pdf2image==1.17.0    # rasterizes PDF pages for OCR (needs poppler-utils in Dockerfile)
 
 # Storage (S3 / R2 / MinIO)
 boto3==1.34.131

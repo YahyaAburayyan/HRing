@@ -20,7 +20,7 @@ Full state machine, all screens wired to the backend:
 - **error** → fallback screen
 
 ### AI pipeline (background tasks in `ai-service/app/routers/interviews.py`)
-1. **Resume parse** — `services/resume_parser.py`: extracts PDF/DOCX text → Claude Haiku (tool use) → structured resume. Groq llama-3.3-70b fallback. Stored on Candidate.
+1. **Resume parse** — `services/resume_parser.py`: extracts PDF/DOCX text → Claude Haiku (tool use) → structured resume. Groq llama-3.3-70b fallback. Stored on Candidate. **OCR fallback** — image-only/scanned PDFs (pdfplumber yields <100 chars) are rasterized with `pdf2image` (poppler) and read via `pytesseract`, so scans parse instead of dead-ending into generic questions.
 2. **Question generation** — `services/question_generator.py`: Claude Sonnet 4.6 generates 5–7 tailored questions (technical/behavioral/situational). **Resume-grounded** — references the candidate's real employers, roles, skills; matches depth to seniority. Static `FALLBACK_QUESTIONS` set if generation fails.
 3. **Transcription** — `services/transcriber.py`: downloads video from MinIO → Groq hosted Whisper (`whisper-large-v3-turbo`, free, OpenAI-compatible API) when `GROQ_API_KEY` is set, else falls back to OpenAI Whisper-1 → transcript saved on Response. Cloud-based (no local torch/ffmpeg) so it runs on the Render free tier.
 4. **Evaluation** — `services/evaluator.py`: Claude Sonnet 4.6 scores each answer on relevance/clarity/depth (0–10) with evidence quote + justification. **Contextual** — uses resume + job description + expected signals; judges depth relative to seniority.

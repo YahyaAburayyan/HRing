@@ -5,10 +5,32 @@ from app.services.llm_client import use_groq, get_anthropic, get_groq, to_openai
 from app.services.llm_client import GROQ_MODEL
 
 
+def _ocr_pdf(file_bytes: bytes) -> str:
+    """OCR fallback for scanned / image-only PDFs that carry no embedded text.
+
+    Lazy-imports so a missing system dependency (tesseract / poppler) degrades to
+    an empty string rather than crashing the whole parse.
+    """
+    try:
+        import pytesseract
+        from pdf2image import convert_from_bytes
+
+        pages = convert_from_bytes(file_bytes, dpi=200)
+        return "\n".join(pytesseract.image_to_string(p) for p in pages)
+    except Exception:
+        return ""
+
+
 def extract_text(file_bytes: bytes, mime_type: str) -> str:
     if mime_type == "application/pdf":
         with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
-            return "\n".join(page.extract_text() or "" for page in pdf.pages)
+            text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+        # Scanned/image-only PDFs yield little or no embedded text — fall back to OCR.
+        if len(text.strip()) < 100:
+            ocr_text = _ocr_pdf(file_bytes)
+            if len(ocr_text.strip()) > len(text.strip()):
+                text = ocr_text
+        return text
     else:
         doc = docx.Document(io.BytesIO(file_bytes))
         return "\n".join(p.text for p in doc.paragraphs)
