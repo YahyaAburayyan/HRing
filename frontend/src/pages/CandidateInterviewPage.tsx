@@ -234,12 +234,27 @@ export default function CandidateInterviewPage() {
       streamRef.current = stream;
       if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play(); }
 
-      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm";
-      const recorder = new MediaRecorder(stream, { mimeType });
+      // Pick the first codec the browser actually supports. iOS Safari supports
+      // neither webm option (it records MP4/H.264), so passing "video/webm" there
+      // throws and used to force candidates into text-only mode. Fall back to the
+      // browser's own default when none of our candidates match.
+      const candidates = [
+        "video/webm;codecs=vp9",
+        "video/webm;codecs=vp8",
+        "video/webm",
+        "video/mp4;codecs=h264",
+        "video/mp4",
+      ];
+      const supported = MediaRecorder.isTypeSupported
+        ? candidates.find((t) => MediaRecorder.isTypeSupported(t))
+        : undefined;
+      const recorder = supported
+        ? new MediaRecorder(stream, { mimeType: supported })
+        : new MediaRecorder(stream);
       recorderRef.current = recorder;
       recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
       recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: mimeType });
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "video/mp4" });
         setRecordedBlob(blob);
         if (previewRef.current) {
           previewRef.current.src = URL.createObjectURL(blob);

@@ -22,7 +22,7 @@ _None outstanding._ The orphaned `ai_router.py` stub (dead, unregistered mock ro
 
 ## Functional bugs
 
-- [ ] **iOS video recording is broken** — `CandidateInterviewPage.tsx:237` hardcodes `video/webm;codecs=vp9` → `video/webm`. iOS Safari's MediaRecorder doesn't support `video/webm` at all (it outputs MP4), so `new MediaRecorder(stream, { mimeType })` throws on iPhone and the candidate is pushed to the text fallback — the core video flow never works on iOS. Fix: feature-detect and allow `video/mp4`/`video/mp4;codecs` (and let the recorder pick its default when nothing is supported). The upload path already handles `mp4` (`interviews.py:216`), so this is frontend-only. Verify on a real iPhone.
+- [x] **iOS video recording** — FIXED 2026-06-04. `startRecording()` in `CandidateInterviewPage.tsx` now probes a candidate list (`webm vp9/vp8/webm`, then `mp4 h264/mp4`) via `MediaRecorder.isTypeSupported`, uses the first match, and falls back to the browser's default `MediaRecorder(stream)` when none match (iOS Safari's case). The blob now uses `recorder.mimeType` so the upload carries the real type (mp4 on iOS); backend already handles mp4 (`interviews.py:216`). Verified by `tsc -b` + `vite build` (frontend-only change). _Caveat: not run on a physical iPhone — logic & types check out, but a real-device pass before launch is still worth doing._
 - [ ] **CV upload must be restricted to PDF or Word only** — *mostly enforced already*: backend `interviews.py:16,114` rejects anything outside `{application/pdf, .docx}` with a 400; frontend `:206/:488` restricts the picker + drop handler to `.pdf`/`.docx`. Two gaps to close: (1) legacy `.doc` (`application/msword`, Word 97–2003) is rejected — decide whether to accept it or keep the restriction intentional and surface a clear message; (2) the backend trusts the client-supplied `content_type`, which is spoofable — harden by validating the file extension / magic bytes server-side, not just the declared MIME.
 
 ## Not implemented (deferred / out of MVP scope)
@@ -54,8 +54,7 @@ _None outstanding._ The orphaned `ai_router.py` stub (dead, unregistered mock ro
 - Deployment: Fly.io free tier is gone; Render free + cron-warmer is the recommended target (not yet deployed).
 
 ## Suggested next steps (priority order)
-1. Fix iOS video recording codec (frontend-only, unblocks iPhone candidates).
-2. Responsive pass on the candidate interview page (real candidates are on phones).
-3. Email notifications — biggest UX gap (invites + results-ready).
-4. Surface AI-failure states to candidates/recruiters instead of silent empty results.
-5. Pick a deploy target (Render) and stand up staging.
+1. Responsive pass on the candidate interview page (real candidates are on phones).
+2. Email notifications — biggest UX gap (invites + results-ready).
+3. Surface AI-failure states to candidates/recruiters instead of silent empty results.
+4. Pick a deploy target (Render) and stand up staging.
