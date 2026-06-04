@@ -33,10 +33,10 @@ function useIsMobile() {
 }
 
 const makeStyles = (m: boolean) => ({
-  wrap: { minHeight: "100vh", background: "#fcf8fa", fontFamily: "'Inter', sans-serif", display: "flex", flexDirection: "column" as const },
+  wrap: { minHeight: "100vh", background: "#fcf8fa", fontFamily: "'Inter', sans-serif", display: "flex", flexDirection: "column" as const, overflowX: "hidden" as const },
   nav: { background: "rgba(252,248,250,0.95)", backdropFilter: "blur(12px)", borderBottom: "1px solid #c6c6cd", height: 60, display: "flex", alignItems: "center", padding: m ? "0 16px" : "0 32px", gap: 12 },
   logo: { width: 28, height: 28, background: "#000", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
-  brand: { fontSize: 17, fontWeight: 800, letterSpacing: "-0.03em", color: "#1b1b1d" },
+  brand: { fontSize: 17, fontWeight: 800, letterSpacing: "-0.03em", color: "#1b1b1d", flexShrink: 0 },
   center: { flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: m ? 16 : 24 },
   card: { width: "100%", maxWidth: 520, background: "#fff", border: "1px solid #c6c6cd", borderRadius: m ? 12 : 16, padding: m ? 24 : 40, boxShadow: "0 4px 24px -4px rgba(0,0,0,0.1)" },
   h1: { fontSize: m ? 20 : 22, fontWeight: 800, color: "#1b1b1d", margin: "0 0 8px" },
@@ -58,7 +58,7 @@ function Navbar({ jobTitle }: { jobTitle?: string }) {
         <span className="material-symbols-outlined" style={{ fontSize: 16, color: "#fff", fontVariationSettings: "'FILL' 1" }}>work</span>
       </div>
       <span style={S.brand}>HRing</span>
-      {jobTitle && <span style={{ fontSize: 13, color: "#76777d", marginLeft: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>· {jobTitle}</span>}
+      {jobTitle && <span style={{ fontSize: 13, color: "#76777d", marginLeft: 4, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>· {jobTitle}</span>}
     </nav>
   );
 }
