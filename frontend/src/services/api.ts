@@ -65,6 +65,57 @@ export interface Invitation {
   interview_id: string;
 }
 
+export interface JobQuestion {
+  id: string;
+  job_id: string;
+  order: number;
+  text: string;
+  type: "technical" | "behavioral" | "situational";
+  created_at: string;
+}
+
+export interface QuestionResponse {
+  video_url: string | null;
+  transcript: string | null;
+  text_answer: string | null;
+  relevance_score: string | null;
+  clarity_score: string | null;
+  depth_score: string | null;
+  justification: string | null;
+}
+
+export interface QuestionDetail {
+  id: string;
+  order: number;
+  text: string;
+  type: string;
+  expected_signals: string[];
+  response: QuestionResponse | null;
+}
+
+export interface InterviewDetail {
+  interview_id: string;
+  processing_status: string;
+  submitted_at: string | null;
+  candidate: {
+    id: string;
+    full_name: string;
+    email: string;
+    resume_url: string | null;
+    parsed_resume: Record<string, unknown> | null;
+  } | null;
+  evaluation: {
+    overall_score: number;
+    technical_score: number;
+    communication_score: number;
+    experience_score: number;
+    summary: string;
+    strengths: string[];
+    weaknesses: string[];
+  } | null;
+  questions: QuestionDetail[];
+}
+
 export interface AdminStats {
   total_recruiters: number;
   total_jobs: number;
@@ -133,6 +184,12 @@ export const jobsApi = {
     api.get(`/v1/jobs/${jobId}/interviews`).then((r) => r.data),
   getResults: (jobId: string): Promise<CandidateResult[]> =>
     api.get(`/v1/jobs/${jobId}/results`).then((r) => r.data),
+  listQuestions: (jobId: string): Promise<JobQuestion[]> =>
+    api.get(`/v1/jobs/${jobId}/questions`).then((r) => r.data),
+  addQuestion: (jobId: string, data: { text: string; type: string }): Promise<JobQuestion> =>
+    api.post(`/v1/jobs/${jobId}/questions`, data).then((r) => r.data),
+  deleteQuestion: (jobId: string, questionId: string): Promise<void> =>
+    api.delete(`/v1/jobs/${jobId}/questions/${questionId}`).then((r) => r.data),
 };
 
 // ── Interviews (public — candidate flow) ──────────────────────────────────────
@@ -191,6 +248,6 @@ export const adminApi = {
 // ── Candidate detail (recruiter view) ────────────────────────────────────────
 
 export const candidatesApi = {
-  getDetail: (interviewId: string) =>
+  getDetail: (interviewId: string): Promise<InterviewDetail> =>
     api.get(`/v1/interviews/${interviewId}/detail`).then((r) => r.data),
 };

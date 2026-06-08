@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import Navbar from "../components/Navbar";
-import { jobsApi, type CandidateResult } from "../services/api";
+import { jobsApi, candidatesApi, type CandidateResult, type InterviewDetail, type QuestionDetail } from "../services/api";
 
 function ScoreCircle({ value, size = 56 }: { value: number | null; size?: number }) {
   if (value === null) return <span className="text-on-surface-variant font-label-md text-label-md">Pending</span>;
@@ -53,9 +53,82 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+const Q_TYPE_COLORS: Record<string, string> = {
+  technical: "bg-blue-100 text-blue-700",
+  behavioral: "bg-violet-100 text-violet-700",
+  situational: "bg-amber-100 text-amber-800",
+};
+
+function resolveAnswer(q: QuestionDetail): string | null {
+  return q.response?.transcript || q.response?.text_answer || null;
+}
+
+function parseScore(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const n = parseFloat(raw);
+  return isNaN(n) ? null : Math.round(n * 10);
+}
+
+function QuestionCard({ q, index }: { q: QuestionDetail; index: number }) {
+  const answer = resolveAnswer(q);
+  const relevance = parseScore(q.response?.relevance_score);
+  const clarity = parseScore(q.response?.clarity_score);
+  const depth = parseScore(q.response?.depth_score);
+  const hasScores = relevance !== null || clarity !== null || depth !== null;
+
+  return (
+    <div className="bg-white border border-[#E2E8F0] rounded-lg overflow-hidden">
+      {/* Question */}
+      <div className="px-4 py-3 flex items-start gap-2 bg-slate-50 border-b border-[#E2E8F0]">
+        <span className="font-bold text-slate-500 text-sm flex-shrink-0">Q{index + 1}</span>
+        <span className={`flex-shrink-0 px-1.5 py-0.5 rounded text-xs font-semibold ${Q_TYPE_COLORS[q.type] ?? "bg-slate-100 text-slate-600"}`}>
+          {q.type}
+        </span>
+        <p className="font-label-md text-label-md text-on-surface leading-snug">{q.text}</p>
+      </div>
+
+      {/* Candidate's answer */}
+      <div className="px-4 py-3 border-b border-[#E2E8F0]">
+        <p className="font-label-md text-label-md text-slate-500 mb-1 text-xs uppercase tracking-wide">Candidate's Answer</p>
+        {answer ? (
+          <p className="text-sm text-slate-800 leading-relaxed whitespace-pre-wrap max-h-48 overflow-y-auto">{answer}</p>
+        ) : (
+          <p className="text-sm text-slate-400 italic">
+            {q.response ? "No answer recorded" : "No response submitted"}
+          </p>
+        )}
+      </div>
+
+      {/* Scores */}
+      {hasScores && (
+        <div className="px-4 py-3 flex flex-wrap gap-2 border-b border-[#E2E8F0]">
+          {relevance !== null && <span className="text-xs font-medium bg-slate-100 px-2 py-1 rounded">Relevance: {relevance}%</span>}
+          {clarity !== null && <span className="text-xs font-medium bg-slate-100 px-2 py-1 rounded">Clarity: {clarity}%</span>}
+          {depth !== null && <span className="text-xs font-medium bg-slate-100 px-2 py-1 rounded">Depth: {depth}%</span>}
+        </div>
+      )}
+
+      {/* Justification */}
+      {q.response?.justification && (
+        <div className="px-4 py-3">
+          <p className="font-label-md text-label-md text-slate-500 mb-1 text-xs uppercase tracking-wide">AI Justification</p>
+          <p className="text-sm text-slate-600 italic leading-relaxed">{q.response.justification}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CandidateRow({ result, rank }: { result: CandidateResult; rank: number }) {
   const [expanded, setExpanded] = useState(false);
   const pct = result.overall_score !== null ? Math.round(result.overall_score * 10) : null;
+
+  const { data: detail, isFetching } = useQuery<InterviewDetail>({
+    queryKey: ["interview-detail", result.interview_id],
+    queryFn: () => candidatesApi.getDetail(result.interview_id),
+    enabled: expanded,
+    staleTime: Infinity,
+  });
 
   return (
     <div className="bg-surface-container-lowest border border-[#E2E8F0] rounded-xl overflow-hidden">
@@ -64,26 +137,17 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
         onClick={() => setExpanded((v) => !v)}
         className="w-full flex items-center gap-md p-lg text-left hover:bg-surface-container-low transition-colors"
       >
-        {/* Rank */}
         <div className="w-8 h-8 rounded-full bg-secondary/10 text-secondary font-bold text-sm flex items-center justify-center flex-shrink-0">
           {rank}
         </div>
-
-        {/* Name + email */}
         <div className="flex-grow min-w-0">
           <p className="font-semibold text-[16px] text-on-surface truncate">
             {result.candidate_full_name ?? "Anonymous Candidate"}
           </p>
           <p className="font-body-sm text-body-sm text-on-surface-variant truncate">{result.candidate_email ?? "—"}</p>
         </div>
-
-        {/* Processing status */}
         <StatusBadge status={result.processing_status} />
-
-        {/* Score circle */}
         <ScoreCircle value={result.overall_score} size={52} />
-
-        {/* Expand icon */}
         <span className="material-symbols-outlined text-on-surface-variant text-[20px] transition-transform" style={{ transform: expanded ? "rotate(180deg)" : "none" }}>
           expand_more
         </span>
@@ -92,15 +156,17 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
       {/* Expanded detail */}
       {expanded && (
         <div className="border-t border-[#E2E8F0] p-lg flex flex-col gap-lg">
-          {result.processing_status !== "done" ? (
-            <p className="font-body-sm text-body-sm text-on-surface-variant">
-              {result.processing_status === "pending"
-                ? "Evaluation is still in progress. Check back shortly."
-                : "Evaluation failed for this candidate."}
-            </p>
-          ) : (
+          {result.processing_status === "failed" && (
+            <p className="font-body-sm text-body-sm text-on-surface-variant">Evaluation failed for this candidate.</p>
+          )}
+
+          {result.processing_status === "pending" && (
+            <p className="font-body-sm text-body-sm text-on-surface-variant">Evaluation is still in progress. Check back shortly.</p>
+          )}
+
+          {/* Score breakdown (from results list — available even before detail loads) */}
+          {result.processing_status === "done" && (
             <>
-              {/* Score breakdown */}
               <div>
                 <h4 className="font-label-md text-label-md text-on-surface mb-sm">Score Breakdown</h4>
                 <div className="flex flex-col gap-sm">
@@ -110,7 +176,6 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
                 </div>
               </div>
 
-              {/* Summary */}
               {result.summary && (
                 <div>
                   <h4 className="font-label-md text-label-md text-on-surface mb-sm">AI Summary</h4>
@@ -118,7 +183,6 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
                 </div>
               )}
 
-              {/* Strengths & Weaknesses */}
               {(result.strengths?.length > 0 || result.weaknesses?.length > 0) && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-md">
                   {result.strengths?.length > 0 && (
@@ -152,7 +216,6 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
                 </div>
               )}
 
-              {/* Resume link */}
               {result.resume_url && (
                 <a href={result.resume_url} target="_blank" rel="noopener noreferrer"
                   className="inline-flex items-center gap-xs font-label-md text-label-md text-secondary hover:underline">
@@ -160,29 +223,32 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
                   View Resume
                 </a>
               )}
-
-              {/* Per-question breakdown */}
-              {result.per_question_breakdown && Object.keys(result.per_question_breakdown).length > 0 && (
-                <div>
-                  <h4 className="font-label-md text-label-md text-on-surface mb-sm">Per-Question Scores</h4>
-                  <div className="flex flex-col gap-sm">
-                    {Object.values(result.per_question_breakdown as Record<string, { question: string; type: string; relevance?: number; clarity?: number; depth?: number; justification?: string }>).map((q, i) => (
-                      <div key={i} className="bg-surface-container-low rounded-lg p-sm">
-                        <p className="font-label-md text-label-md text-on-surface mb-xs">{i + 1}. {q.question}</p>
-                        <div className="flex flex-wrap gap-sm">
-                          {q.relevance !== undefined && <span className="text-xs font-medium bg-white border border-[#E2E8F0] px-2 py-0.5 rounded">Relevance: {Math.round(q.relevance * 10)}%</span>}
-                          {q.clarity !== undefined && <span className="text-xs font-medium bg-white border border-[#E2E8F0] px-2 py-0.5 rounded">Clarity: {Math.round(q.clarity * 10)}%</span>}
-                          {q.depth !== undefined && <span className="text-xs font-medium bg-white border border-[#E2E8F0] px-2 py-0.5 rounded">Depth: {Math.round(q.depth * 10)}%</span>}
-                        </div>
-                        {q.justification && <p className="font-body-sm text-body-sm text-on-surface-variant mt-xs italic">{q.justification}</p>}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {pct !== null && <div className="pt-sm border-t border-[#E2E8F0] font-label-md text-label-md text-on-surface-variant">Overall score: <strong className="text-on-surface">{pct}% ({(result.overall_score ?? 0).toFixed(1)}/10)</strong></div>}
             </>
+          )}
+
+          {/* Per-question breakdown — lazy-loaded from detail endpoint */}
+          <div>
+            <h4 className="font-label-md text-label-md text-on-surface mb-sm">Per-Question Breakdown</h4>
+            {isFetching && !detail ? (
+              <div className="flex items-center gap-2 text-sm text-slate-400 py-2">
+                <span className="material-symbols-outlined text-[18px] animate-spin">progress_activity</span>
+                Loading answers…
+              </div>
+            ) : detail?.questions && detail.questions.length > 0 ? (
+              <div className="flex flex-col gap-sm">
+                {detail.questions.map((q, i) => (
+                  <QuestionCard key={q.id} q={q} index={i} />
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-slate-400 italic">No questions found.</p>
+            )}
+          </div>
+
+          {pct !== null && (
+            <div className="pt-sm border-t border-[#E2E8F0] font-label-md text-label-md text-on-surface-variant">
+              Overall score: <strong className="text-on-surface">{pct}% ({(result.overall_score ?? 0).toFixed(1)}/10)</strong>
+            </div>
           )}
         </div>
       )}

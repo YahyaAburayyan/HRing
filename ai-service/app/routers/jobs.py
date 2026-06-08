@@ -5,8 +5,10 @@ from sqlalchemy import func
 from uuid import UUID
 from app.dependencies import get_db, get_current_user
 from app.models.job import Job
+from app.models.job_question import JobQuestion
 from app.models.interview import Interview
 from app.schemas.job import JobCreate, JobUpdate, JobRead, InvitationRead
+from app.schemas.job_question import JobQuestionCreate, JobQuestionRead
 from app.schemas.interview import InterviewRead
 from app.config import settings
 
@@ -142,3 +144,52 @@ def list_interviews(
         .all()
     )
     return interviews
+
+
+@router.get("/{job_id}/questions", response_model=list[JobQuestionRead])
+def list_job_questions(
+    job_id: UUID,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _job_or_404(job_id, current_user, db)
+    return db.query(JobQuestion).filter(JobQuestion.job_id == job_id).order_by(JobQuestion.order).all()
+
+
+@router.post("/{job_id}/questions", response_model=JobQuestionRead, status_code=201)
+def add_job_question(
+    job_id: UUID,
+    body: JobQuestionCreate,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _job_or_404(job_id, current_user, db)
+    max_order = db.query(func.max(JobQuestion.order)).filter(JobQuestion.job_id == job_id).scalar() or 0
+    question = JobQuestion(
+        job_id=job_id,
+        text=body.text,
+        type=body.type,
+        order=max_order + 1,
+    )
+    db.add(question)
+    db.commit()
+    db.refresh(question)
+    return question
+
+
+@router.delete("/{job_id}/questions/{question_id}", status_code=204)
+def delete_job_question(
+    job_id: UUID,
+    question_id: UUID,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _job_or_404(job_id, current_user, db)
+    question = db.query(JobQuestion).filter(
+        JobQuestion.id == question_id,
+        JobQuestion.job_id == job_id,
+    ).first()
+    if not question:
+        raise HTTPException(status_code=404, detail="Question not found")
+    db.delete(question)
+    db.commit()

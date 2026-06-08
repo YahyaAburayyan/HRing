@@ -142,6 +142,7 @@ async def upload_resume(
 
 async def _parse_and_generate_questions(interview_id, candidate_id, file_bytes, mime_type, job_id):
     from app.database import SessionLocal
+    from app.models.job_question import JobQuestion
     from app.services.resume_parser import parse_resume
     from app.services.question_generator import generate_questions
 
@@ -157,21 +158,43 @@ async def _parse_and_generate_questions(interview_id, candidate_id, file_bytes, 
         if not job:
             return
 
+        # Mandatory questions defined by the recruiter are prepended first.
+        # They only apply to interviews where resume upload hasn't happened yet —
+        # in-progress interviews are unaffected when job questions change.
+        mandatory = (
+            db.query(JobQuestion)
+            .filter(JobQuestion.job_id == job_id)
+            .order_by(JobQuestion.order)
+            .all()
+        )
+
+        slot = 1
+        for jq in mandatory:
+            db.add(Question(
+                interview_id=interview_id,
+                order=slot,
+                text=jq.text,
+                type=jq.type,
+                expected_signals=[],
+            ))
+            slot += 1
+
         questions_data = await generate_questions(
             job_description=job.description,
             required_skills=job.required_skills or [],
             parsed_resume=parsed,
         )
 
-        for i, q in enumerate(questions_data):
-            question = Question(
+        for q in questions_data:
+            db.add(Question(
                 interview_id=interview_id,
-                order=i + 1,
+                order=slot,
                 text=q["text"],
                 type=q["type"],
                 expected_signals=q.get("expected_signals", []),
-            )
-            db.add(question)
+            ))
+            slot += 1
+
         db.commit()
     except Exception as e:
         import traceback
