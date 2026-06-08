@@ -24,3 +24,10 @@ class Job(Base):
 
     recruiter = relationship("Profile", back_populates="jobs")
     interviews = relationship("Interview", back_populates="job", lazy="select")
+    job_questions = relationship(
+        "JobQuestion",
+        back_populates="job",
+        order_by="JobQuestion.order",
+        cascade="all, delete-orphan",
+        lazy="select",
+    )

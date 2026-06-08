@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Navbar from "../components/Navbar";
-import { jobsApi, type Job, type Interview, type Invitation } from "../services/api";
+import { jobsApi, type Job, type Interview, type Invitation, type JobQuestion } from "../services/api";
 
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
@@ -101,6 +101,174 @@ function GenerateLinkModal({ jobId, onClose }: { jobId: string; onClose: () => v
   );
 }
 
+const TYPE_COLORS: Record<string, string> = {
+  technical: "bg-blue-100 text-blue-700 border-blue-200",
+  behavioral: "bg-violet-100 text-violet-700 border-violet-200",
+  situational: "bg-amber-100 text-amber-800 border-amber-200",
+};
+
+function MandatoryQuestionsPanel({ jobId, jobClosed }: { jobId: string; jobClosed: boolean }) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const [newText, setNewText] = useState("");
+  const [newType, setNewType] = useState<"technical" | "behavioral" | "situational">("behavioral");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [addError, setAddError] = useState("");
+
+  const { data: questions = [], isLoading } = useQuery<JobQuestion[]>({
+    queryKey: ["job-questions", jobId],
+    queryFn: () => jobsApi.listQuestions(jobId),
+  });
+
+  const addMutation = useMutation({
+    mutationFn: (data: { text: string; type: string }) => jobsApi.addQuestion(jobId, data),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["job-questions", jobId] });
+      setNewText("");
+      setNewType("behavioral");
+      setAdding(false);
+      setAddError("");
+    },
+    onError: () => setAddError("Failed to add question."),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (qid: string) => jobsApi.deleteQuestion(jobId, qid),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["job-questions", jobId] });
+      setDeletingId(null);
+    },
+  });
+
+  function handleAdd() {
+    if (!newText.trim()) { setAddError("Question text cannot be empty."); return; }
+    setAddError("");
+    addMutation.mutate({ text: newText.trim(), type: newType });
+  }
+
+  return (
+    <div className="col-span-12 bg-white border border-slate-200 rounded-lg shadow-sm">
+      {/* Header */}
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center justify-between px-6 py-5 text-left"
+      >
+        <h2 className="font-semibold text-[18px] text-slate-900 flex items-center gap-2">
+          <span className="material-symbols-outlined text-slate-500">help</span>
+          Mandatory Questions
+          {questions.length > 0 && (
+            <span className="ml-1 bg-indigo-100 text-indigo-700 text-xs font-semibold px-2 py-0.5 rounded-full">
+              {questions.length}
+            </span>
+          )}
+        </h2>
+        <span className="material-symbols-outlined text-slate-400 transition-transform" style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)" }}>
+          expand_more
+        </span>
+      </button>
+
+      {open && (
+        <div className="px-6 pb-6">
+          {/* Info banner */}
+          <div className="flex items-start gap-2 bg-indigo-50 border border-indigo-100 rounded-lg px-4 py-3 mb-5 text-sm text-indigo-700">
+            <span className="material-symbols-outlined text-[16px] mt-0.5 flex-shrink-0">info</span>
+            <span>These questions appear for every candidate on this job, before AI-generated questions. Changes only affect interviews not yet started.</span>
+          </div>
+
+          {/* Question list */}
+          {isLoading ? (
+            <div className="py-4 text-center text-slate-400 text-sm">Loading…</div>
+          ) : questions.length === 0 && !adding ? (
+            <p className="text-slate-400 text-sm py-2">No mandatory questions yet.</p>
+          ) : (
+            <div className="divide-y divide-slate-100 mb-4">
+              {questions.map((q) => (
+                <div key={q.id} className="py-3 flex items-start gap-3">
+                  <span className="mt-0.5 w-6 h-6 rounded-full bg-slate-100 text-slate-500 text-xs font-bold flex items-center justify-center flex-shrink-0">
+                    {q.order}
+                  </span>
+                  <span className={`mt-0.5 px-2 py-0.5 rounded border text-xs font-semibold flex-shrink-0 ${TYPE_COLORS[q.type] ?? "bg-slate-100 text-slate-600 border-slate-200"}`}>
+                    {q.type}
+                  </span>
+                  <p className="flex-1 text-sm text-slate-800 leading-relaxed">{q.text}</p>
+
+                  {!jobClosed && (
+                    deletingId === q.id ? (
+                      <div className="flex items-center gap-2 flex-shrink-0 text-sm">
+                        <span className="text-slate-500">Delete?</span>
+                        <button
+                          onClick={() => deleteMutation.mutate(q.id)}
+                          disabled={deleteMutation.isPending}
+                          className="text-red-600 font-semibold hover:underline disabled:opacity-60"
+                        >Yes</button>
+                        <button onClick={() => setDeletingId(null)} className="text-slate-500 hover:underline">Cancel</button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setDeletingId(q.id)}
+                        className="flex-shrink-0 text-slate-400 hover:text-red-500 transition-colors"
+                        title="Delete question"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">delete</span>
+                      </button>
+                    )
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Add form */}
+          {!jobClosed && (
+            adding ? (
+              <div className="border border-slate-200 rounded-lg p-4 bg-slate-50 space-y-3">
+                <textarea
+                  value={newText}
+                  onChange={(e) => setNewText(e.target.value)}
+                  placeholder="Enter your question…"
+                  rows={3}
+                  className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                />
+                <div className="flex items-center gap-3 flex-wrap">
+                  <select
+                    value={newType}
+                    onChange={(e) => setNewType(e.target.value as typeof newType)}
+                    className="text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400 bg-white"
+                  >
+                    <option value="behavioral">Behavioral</option>
+                    <option value="technical">Technical</option>
+                    <option value="situational">Situational</option>
+                  </select>
+                  <button
+                    onClick={handleAdd}
+                    disabled={addMutation.isPending}
+                    className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-60"
+                  >
+                    {addMutation.isPending ? "Adding…" : "Add"}
+                  </button>
+                  <button onClick={() => { setAdding(false); setNewText(""); setAddError(""); }} className="text-sm text-slate-500 hover:underline">
+                    Cancel
+                  </button>
+                </div>
+                {addError && <p className="text-red-600 text-sm">{addError}</p>}
+              </div>
+            ) : (
+              <button
+                onClick={() => setAdding(true)}
+                className="flex items-center gap-2 text-sm text-indigo-600 font-medium hover:underline mt-1"
+              >
+                <span className="material-symbols-outlined text-[16px]">add</span>
+                Add question
+              </button>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
@@ -108,6 +276,9 @@ export default function JobDetailPage() {
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+  const [editingDesc, setEditingDesc] = useState(false);
+  const [descDraft, setDescDraft] = useState("");
+  const [savingDesc, setSavingDesc] = useState(false);
 
   const { data: job, isLoading: jobLoading, error: jobError } = useQuery<Job>({
     queryKey: ["job", id],
@@ -118,6 +289,19 @@ export default function JobDetailPage() {
     queryKey: ["interviews", id],
     queryFn: () => jobsApi.listInterviews(id!),
   });
+
+  async function handleSaveDescription() {
+    if (!id || !descDraft.trim()) return;
+    setSavingDesc(true);
+    try {
+      await jobsApi.update(id, { description: descDraft.trim() });
+      void queryClient.invalidateQueries({ queryKey: ["job", id] });
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      setEditingDesc(false);
+    } finally {
+      setSavingDesc(false);
+    }
+  }
 
   async function handleStatusChange(newStatus: "draft" | "active" | "closed") {
     if (!id) return;
@@ -156,6 +340,7 @@ export default function JobDetailPage() {
 
   const submitted = interviews.filter((iv) => iv.status === "submitted");
   const evaluated = interviews.filter((iv) => iv.processing_status === "done");
+  const hasActiveInterviews = interviews.some((iv) => iv.status !== "not_started");
 
   return (
     <div className="bg-surface text-on-surface antialiased min-h-screen flex flex-col">
@@ -175,7 +360,48 @@ export default function JobDetailPage() {
                 <h1 className="font-h1 text-h1 text-slate-900">{job.title}</h1>
                 <StatusBadge status={job.status} />
               </div>
-              <p className="font-body-base text-body-base text-slate-600 mt-2 max-w-3xl">{job.description}</p>
+              {editingDesc ? (
+                <div className="mt-2 max-w-3xl space-y-2">
+                  {hasActiveInterviews && (
+                    <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-sm text-amber-800">
+                      <span className="material-symbols-outlined text-[16px] mt-0.5 flex-shrink-0">warning</span>
+                      <span>Changing the description won't update questions for interviews already in progress.</span>
+                    </div>
+                  )}
+                  <textarea
+                    value={descDraft}
+                    onChange={(e) => setDescDraft(e.target.value)}
+                    rows={5}
+                    className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handleSaveDescription}
+                      disabled={savingDesc || !descDraft.trim()}
+                      className="px-3 py-1.5 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-60"
+                    >
+                      {savingDesc ? "Saving…" : "Save"}
+                    </button>
+                    <button
+                      onClick={() => setEditingDesc(false)}
+                      className="px-3 py-1.5 text-sm text-slate-500 hover:underline"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2 max-w-3xl group flex items-start gap-2">
+                  <p className="font-body-base text-body-base text-slate-600">{job.description}</p>
+                  <button
+                    onClick={() => { setDescDraft(job.description); setEditingDesc(true); }}
+                    className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-400 hover:text-indigo-600 flex-shrink-0 mt-0.5"
+                    title="Edit description"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">edit</span>
+                  </button>
+                </div>
+              )}
               {job.deadline && (
                 <p className="font-body-sm text-body-sm text-on-surface-variant mt-xs flex items-center gap-xs">
                   <span className="material-symbols-outlined text-[16px]">calendar_today</span>
@@ -300,6 +526,8 @@ export default function JobDetailPage() {
                 )}
               </div>
             </div>
+
+            <MandatoryQuestionsPanel jobId={id!} jobClosed={job.status === "closed"} />
           </div>
         )}
 
