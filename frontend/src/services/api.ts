@@ -157,6 +157,10 @@ api.interceptors.response.use(
       await supabase.auth.signOut();
       window.location.href = "/login";
     }
+    const detail = error.response?.data?.detail;
+    if (detail && typeof detail === "string") {
+      error.message = detail;
+    }
     return Promise.reject(error);
   }
 );

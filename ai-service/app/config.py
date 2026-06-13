@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     R2_BUCKET: str = "hring"
     FRONTEND_URL: str = "http://localhost:5173"
 
+    # Fallback JWKS JSON string — used when the container can't reach Supabase's
+    # JWKS endpoint (e.g. Docker DNS failure). Fetch fresh keys with:
+    #   curl https://<project>.supabase.co/auth/v1/.well-known/jwks.json
+    SUPABASE_JWKS_JSON: str = ""
+
     # Email (Gmail SMTP). Leave SMTP_USER / SMTP_PASSWORD empty to disable email
     # sending — the app then logs-and-skips instead of erroring.
     SMTP_HOST: str = "smtp.gmail.com"
