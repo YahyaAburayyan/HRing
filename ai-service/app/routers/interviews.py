@@ -16,6 +16,22 @@ router = APIRouter(tags=["Interviews"])
 ALLOWED_RESUME_TYPES = {"application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
 MAX_RESUME_BYTES = 5 * 1024 * 1024  # 5 MB
 
+# Magic-byte signatures — keyed by the literal prefix, value is the canonical MIME type.
+# DOCX is a ZIP (PK\x03\x04); PDF always starts with %PDF.
+# Legacy Word 97-2003 .doc uses the OLE2 compound-document header (D0 CF 11 E0).
+_MAGIC_BYTES: list[tuple[bytes, str]] = [
+    (b"%PDF", "application/pdf"),
+    (b"PK\x03\x04", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    (b"\xd0\xcf\x11\xe0", "application/msword"),
+]
+
+
+def _sniff_mime(data: bytes) -> str | None:
+    for magic, mime in _MAGIC_BYTES:
+        if data.startswith(magic):
+            return mime
+    return None
+
 
 def _interview_or_404(token: str, db: Session) -> Interview:
     interview = db.query(Interview).filter(Interview.invitation_token == token).first()
@@ -111,17 +127,23 @@ async def upload_resume(
         raise HTTPException(status_code=409, detail="Interview not in progress")
     if interview.candidate_id is None:
         raise HTTPException(status_code=400, detail="Candidate not registered yet")
-    if file.content_type not in ALLOWED_RESUME_TYPES:
-        raise HTTPException(status_code=400, detail="Only PDF and DOCX files are accepted")
-
     file_bytes = await file.read()
     if len(file_bytes) > MAX_RESUME_BYTES:
         raise HTTPException(status_code=400, detail="File size exceeds 5 MB")
 
+    actual_mime = _sniff_mime(file_bytes)
+    if actual_mime == "application/msword":
+        raise HTTPException(
+            status_code=400,
+            detail="Word .doc files are not supported — please save your CV as .docx or PDF.",
+        )
+    if actual_mime not in ALLOWED_RESUME_TYPES:
+        raise HTTPException(status_code=400, detail="Only PDF and DOCX files are accepted")
+
     from app.services.storage import upload_file
-    ext = "pdf" if file.content_type == "application/pdf" else "docx"
+    ext = "pdf" if actual_mime == "application/pdf" else "docx"
     key = f"resumes/{interview.candidate_id}/{interview.id}.{ext}"
-    upload_file(key, file_bytes, file.content_type)
+    upload_file(key, file_bytes, actual_mime)
 
     candidate = db.query(Candidate).filter(Candidate.id == interview.candidate_id).first()
     candidate.resume_url = key
@@ -133,7 +155,7 @@ async def upload_resume(
         interview_id=interview.id,
         candidate_id=interview.candidate_id,
         file_bytes=file_bytes,
-        mime_type=file.content_type,
+        mime_type=actual_mime,
         job_id=interview.job_id,
     )
 
