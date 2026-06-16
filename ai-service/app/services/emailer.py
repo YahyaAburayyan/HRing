@@ -69,3 +69,60 @@ async def send_submission_confirmation(to: str, candidate_name: str, job_title: 
   <p style="color: #76777d; font-size: 13px; margin-top: 24px;">— The HRing Team</p>
 </div>"""
     return await send_email(to, subject, text, html)
+
+
+async def send_invitation(to: str, candidate_name: str | None, job_title: str, link: str) -> bool:
+    """Invitation email sent to a candidate with their unique interview link."""
+    greeting = f"Hi {candidate_name}," if candidate_name else "Hi,"
+    role = job_title or "an open role"
+    subject = f"You're invited to interview for {role}"
+    text = (
+        f"{greeting}\n\n"
+        f"You've been invited to a short AI-assisted interview for {role}.\n"
+        "The interview is self-paced, takes ~15 minutes, and can be completed "
+        "from your phone or laptop.\n\n"
+        f"Start here: {link}\n\n"
+        "If the link expires or you have trouble, reach out to the recruiter who shared it.\n\n"
+        "— The HRing Team"
+    )
+    html = f"""\
+<div style="font-family: Arial, sans-serif; color: #1b1b1d; line-height: 1.6; max-width: 480px;">
+  <h2 style="color: #4b41e1; margin-bottom: 8px;">Interview invitation</h2>
+  <p>{greeting}</p>
+  <p>You've been invited to a short AI-assisted interview for <strong>{role}</strong>.
+     It's self-paced and takes about 15 minutes.</p>
+  <p style="margin: 24px 0;">
+    <a href="{link}" style="background:#4b41e1;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600;">
+      Start interview
+    </a>
+  </p>
+  <p style="font-size: 12px; color: #76777d; word-break: break-all;">
+    Or paste this link into your browser:<br>{link}
+  </p>
+  <p style="color: #76777d; font-size: 13px; margin-top: 24px;">— The HRing Team</p>
+</div>"""
+    return await send_email(to, subject, text, html)
+
+
+async def send_results_ready(to: str, candidate_name: str, job_title: str, results_link: str) -> bool:
+    """Email the recruiter when an evaluation has finished and scores are ready."""
+    name = candidate_name or "A candidate"
+    role = job_title or "your job"
+    subject = f"Evaluation ready: {name} — {role}"
+    text = (
+        f"{name} just completed and was evaluated for {role}.\n\n"
+        f"View their scorecard: {results_link}\n\n"
+        "— The HRing Team"
+    )
+    html = f"""\
+<div style="font-family: Arial, sans-serif; color: #1b1b1d; line-height: 1.6; max-width: 480px;">
+  <h2 style="color: #4b41e1; margin-bottom: 8px;">Candidate evaluation ready</h2>
+  <p><strong>{name}</strong> just completed and was evaluated for <strong>{role}</strong>.</p>
+  <p style="margin: 20px 0;">
+    <a href="{results_link}" style="background:#4b41e1;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:600;">
+      View scorecard
+    </a>
+  </p>
+  <p style="color: #76777d; font-size: 13px; margin-top: 24px;">— The HRing Team</p>
+</div>"""
+    return await send_email(to, subject, text, html)

@@ -1,6 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams } from "react-router-dom";
-import { interviewApi, type Interview, type Question } from "../services/api";
+import { interviewApi, type Interview, type PrepWarning, type Question } from "../services/api";
+
+const PREP_WARNING_COPY: Record<PrepWarning, string> = {
+  resume_parse_failed:
+    "We couldn't fully read your resume, so your questions may be less personalized. Your answers will still be reviewed.",
+  questions_fallback:
+    "Our AI question generator is temporarily unavailable, so we're using standard interview questions for this role.",
+};
 
 type Screen =
   | "init"
@@ -47,6 +54,7 @@ const makeStyles = (m: boolean) => ({
   btn: (disabled?: boolean) => ({ width: "100%", padding: "12px", background: disabled ? "#a5a0f0" : "#4b41e1", color: "#fff", border: "none", borderRadius: 6, fontSize: 15, fontWeight: 600, cursor: disabled ? "not-allowed" : "pointer" }),
   btnOutline: { width: "100%", padding: "12px", background: "transparent", color: "#4b41e1", border: "1px solid #4b41e1", borderRadius: 6, fontSize: 15, fontWeight: 600, cursor: "pointer" },
   error: { padding: "10px 14px", borderRadius: 8, background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", fontSize: 14, marginBottom: 16 },
+  warn: { padding: "10px 14px", borderRadius: 8, background: "#fffbeb", border: "1px solid #fde68a", color: "#92400e", fontSize: 13, marginBottom: 12, display: "flex", gap: 10, alignItems: "flex-start", lineHeight: 1.5 },
   badge: (color: string, bg: string) => ({ display: "inline-block", padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600, color, background: bg }),
 });
 
@@ -146,6 +154,12 @@ export default function CandidateInterviewPage() {
         if (qs.length > 0) {
           clearInterval(pollRef.current!);
           setQuestions(qs);
+          // Re-fetch the interview so prep_warnings (resume parse / fallback questions)
+          // populate before the candidate hits the recording screen.
+          try {
+            const iv = await interviewApi.getByToken(token);
+            setInterview(iv);
+          } catch { /* non-fatal */ }
           setScreen("recording");
         }
       } catch { /* keep polling */ }
@@ -153,6 +167,21 @@ export default function CandidateInterviewPage() {
   }, [token]);
 
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+
+  // After submission, quietly poll for evaluation status so we can flag a scoring
+  // failure to the candidate (their answers were still received).
+  useEffect(() => {
+    if (screen !== "submitted" || !token) return;
+    if (interview?.processing_status && interview.processing_status !== "pending") return;
+    const id = window.setInterval(async () => {
+      try {
+        const iv = await interviewApi.getByToken(token);
+        setInterview(iv);
+        if (iv.processing_status !== "pending") clearInterval(id);
+      } catch { /* keep polling */ }
+    }, 10000);
+    return () => clearInterval(id);
+  }, [screen, token, interview?.processing_status]);
 
   // Cleanup recording stream on unmount
   useEffect(() => () => {
@@ -399,6 +428,7 @@ export default function CandidateInterviewPage() {
   }
 
   if (screen === "submitted") {
+    const evalFailed = interview?.processing_status === "failed";
     return (
       <div style={S.wrap}>
         <Navbar jobTitle={interview?.job_title ?? undefined} />
@@ -408,11 +438,28 @@ export default function CandidateInterviewPage() {
             <h2 style={{ ...S.h1, marginTop: 16 }}>Interview submitted!</h2>
             <p style={S.sub}>
               Thank you for completing the interview for <strong>{interview?.job_title}</strong>.
-              Our AI is now evaluating your responses. The recruiter will review the results and get back to you soon.
+              {evalFailed
+                ? " Your answers were received and will be reviewed by the recruiter."
+                : " Our AI is now evaluating your responses. The recruiter will review the results and get back to you soon."}
             </p>
-            <div style={{ padding: "16px", background: "#f5f3ff", borderRadius: 10, fontSize: 13, color: "#4b41e1", marginTop: 8 }}>
-              Your responses are being scored across technical skill, communication, and experience depth.
-            </div>
+            {evalFailed ? (
+              <div style={{ padding: "12px 16px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 10, fontSize: 13, color: "#92400e", marginTop: 8, textAlign: "left" }}>
+                Heads up: our automated scoring system hit an error processing your responses. Your answers are safely stored — the recruiter will review them manually.
+              </div>
+            ) : (
+              <div style={{ padding: "16px", background: "#f5f3ff", borderRadius: 10, fontSize: 13, color: "#4b41e1", marginTop: 8 }}>
+                Your responses are being scored across technical skill, communication, and experience depth.
+              </div>
+            )}
+            {token && (
+              <a
+                href={`/interview/${token}/result`}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 16, fontSize: 13, color: "#4b41e1", textDecoration: "none", fontWeight: 600 }}
+              >
+                <span aria-hidden="true" className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_forward</span>
+                View my result
+              </a>
+            )}
           </div>
         </div>
       </div>
@@ -573,6 +620,13 @@ export default function CandidateInterviewPage() {
               </div>
               <p style={{ fontSize: 16, fontWeight: 600, color: "#1b1b1d", margin: 0, lineHeight: 1.5 }}>{q.text}</p>
             </div>
+
+            {currentQ === 0 && (interview?.prep_warnings ?? []).map((w: PrepWarning) => (
+              <div key={w} style={S.warn}>
+                <span className="material-symbols-outlined" style={{ fontSize: 18, color: "#b45309", flexShrink: 0 }}>info</span>
+                <span>{PREP_WARNING_COPY[w]}</span>
+              </div>
+            ))}
 
             {error && <div style={S.error}>{error}</div>}
 

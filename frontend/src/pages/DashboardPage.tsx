@@ -19,7 +19,7 @@ function StatusBadge({ status }: { status: string }) {
 export default function DashboardPage() {
   const { data: jobs = [], isLoading, error } = useQuery<Job[]>({
     queryKey: ["jobs"],
-    queryFn: jobsApi.list,
+    queryFn: () => jobsApi.list(),
   });
 
   const totalActive = jobs.filter((j) => j.status === "active").length;

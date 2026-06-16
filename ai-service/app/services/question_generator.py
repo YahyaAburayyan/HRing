@@ -1,7 +1,3 @@
-from app.services.llm_client import use_groq, get_anthropic, get_groq, to_openai_tool, parse_groq_tool
-from app.services.llm_client import GROQ_MODEL
-
-
 QUESTION_TOOL = {
     "name": "generate_interview_questions",
     "description": "Generate tailored interview questions based on a job description and candidate resume",
@@ -34,20 +30,116 @@ QUESTION_TOOL = {
     },
 }
 
-FALLBACK_QUESTIONS = [
-    {"text": "Tell me about your most challenging project and how you handled it.", "type": "behavioral", "expected_signals": ["structured explanation", "problem-solving approach", "outcome"]},
-    {"text": "Describe a time you had to learn a new skill quickly. How did you approach it?", "type": "behavioral", "expected_signals": ["learning strategy", "adaptability", "concrete example"]},
-    {"text": "How do you prioritize tasks when working on multiple deadlines?", "type": "situational", "expected_signals": ["prioritization framework", "communication", "examples"]},
-    {"text": "What is your experience with the main technical requirements for this role?", "type": "technical", "expected_signals": ["specific technologies", "depth of knowledge", "practical application"]},
-    {"text": "Describe a conflict with a teammate and how you resolved it.", "type": "behavioral", "expected_signals": ["communication", "empathy", "resolution outcome"]},
-]
+
+def _build_personalized_fallback(
+    job_description: str,
+    required_skills: list[str],
+    parsed_resume: dict | None,
+) -> list[dict]:
+    """Template-based fallback that still references the JD + resume.
+
+    Used when the LLM call fails — keeps questions tailored (not the same 5 strings
+    for every candidate) so the interview stays useful without AI.
+    """
+    parsed = parsed_resume or {}
+    skills = [s for s in (required_skills or []) if s]
+    primary_skill = skills[0] if skills else None
+    secondary_skill = skills[1] if len(skills) > 1 else None
+
+    experiences = parsed.get("experience") or []
+    recent = experiences[0] if experiences else None
+    prior = experiences[1] if len(experiences) > 1 else None
+
+    candidate_skills = [s for s in (parsed.get("skills") or []) if s]
+    top_candidate_skill = candidate_skills[0] if candidate_skills else None
+
+    questions: list[dict] = []
+
+    if primary_skill:
+        questions.append({
+            "text": f"Walk me through a project where you used {primary_skill}. What problem were you solving, and what trade-offs did you make?",
+            "type": "technical",
+            "expected_signals": [f"hands-on {primary_skill} experience", "trade-off reasoning", "outcome"],
+        })
+    else:
+        questions.append({
+            "text": "Walk me through a recent technical project. What problem were you solving, and what trade-offs did you make?",
+            "type": "technical",
+            "expected_signals": ["technical depth", "trade-off reasoning", "outcome"],
+        })
+
+    if recent and recent.get("company"):
+        title = recent.get("title") or "your role"
+        company = recent["company"]
+        questions.append({
+            "text": f"In your time as {title} at {company}, what was the most impactful thing you shipped, and what was your specific contribution?",
+            "type": "behavioral",
+            "expected_signals": ["specific contribution", "measurable impact", "ownership"],
+        })
+    else:
+        questions.append({
+            "text": "Tell me about the most impactful project you've shipped and what your specific contribution was.",
+            "type": "behavioral",
+            "expected_signals": ["specific contribution", "measurable impact", "ownership"],
+        })
+
+    if secondary_skill:
+        questions.append({
+            "text": f"How would you rate your depth with {secondary_skill}? Give a concrete example of how you've used it under pressure.",
+            "type": "technical",
+            "expected_signals": [f"{secondary_skill} fluency", "self-awareness", "concrete example"],
+        })
+    elif top_candidate_skill:
+        questions.append({
+            "text": f"You list {top_candidate_skill} as a strength — how would you teach it to someone joining your team next week?",
+            "type": "technical",
+            "expected_signals": ["teaching clarity", "mental model", "depth"],
+        })
+    else:
+        questions.append({
+            "text": "What technology or skill are you currently working on improving, and why?",
+            "type": "technical",
+            "expected_signals": ["self-awareness", "learning approach", "depth"],
+        })
+
+    if prior and prior.get("company"):
+        questions.append({
+            "text": f"Looking back at your time at {prior['company']}, what would you do differently in your first 30 days if you joined again?",
+            "type": "situational",
+            "expected_signals": ["self-reflection", "prioritization", "lessons learned"],
+        })
+    else:
+        questions.append({
+            "text": "Imagine you're joining this role on day one. What questions would you ask, and what would you focus on in your first 30 days?",
+            "type": "situational",
+            "expected_signals": ["onboarding plan", "stakeholder mapping", "prioritization"],
+        })
+
+    questions.append({
+        "text": "Describe a time you disagreed with a teammate or manager about a technical approach. How did you handle it?",
+        "type": "behavioral",
+        "expected_signals": ["communication", "evidence-based reasoning", "outcome"],
+    })
+
+    return questions
 
 
 async def generate_questions(
     job_description: str,
     required_skills: list[str],
     parsed_resume: dict,
-) -> list[dict]:
+) -> tuple[list[dict], bool]:
+    """Generate interview questions.
+
+    Returns (questions, used_fallback). `used_fallback` is True when the LLM
+    call failed and we returned the template-based personalized fallback.
+    """
+    # Lazy import keeps the anthropic / openai SDKs out of import-time so the
+    # pure `_build_personalized_fallback` can be unit-tested without them.
+    from app.services.llm_client import (
+        use_groq, get_anthropic, get_groq, to_openai_tool, parse_groq_tool, GROQ_MODEL,
+    )
+
     skills_str = ", ".join(required_skills) if required_skills else "not specified"
 
     experience_lines = ""
@@ -90,11 +182,11 @@ Instructions:
                 messages=[{"role": "user", "content": prompt}],
             )
             result = parse_groq_tool(response, "generate_interview_questions")
-            if result:
-                return result.get("questions", FALLBACK_QUESTIONS)
+            if result and result.get("questions"):
+                return result["questions"], False
         except Exception:
             pass
-        return FALLBACK_QUESTIONS
+        return _build_personalized_fallback(job_description, required_skills, parsed_resume), True
 
     # Anthropic path (production)
     try:
@@ -107,7 +199,9 @@ Instructions:
         )
         for block in response.content:
             if block.type == "tool_use" and block.name == "generate_interview_questions":
-                return block.input.get("questions", FALLBACK_QUESTIONS)
+                qs = block.input.get("questions")
+                if qs:
+                    return qs, False
     except Exception:
         pass
-    return FALLBACK_QUESTIONS
+    return _build_personalized_fallback(job_description, required_skills, parsed_resume), True

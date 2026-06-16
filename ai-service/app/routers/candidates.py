@@ -111,7 +111,11 @@ def get_interview_detail(
             "full_name": candidate.full_name,
             "email": candidate.email,
             "resume_url": generate_signed_url(candidate.resume_url) if candidate.resume_url else None,
-            "parsed_resume": candidate.parsed_resume,
+            "parsed_resume": (
+                {k: v for k, v in candidate.parsed_resume.items() if k != "_meta"}
+                if isinstance(candidate.parsed_resume, dict)
+                else candidate.parsed_resume
+            ),
         } if candidate else None,
         "processing_status": interview.processing_status,
         "submitted_at": interview.submitted_at.isoformat() if interview.submitted_at else None,

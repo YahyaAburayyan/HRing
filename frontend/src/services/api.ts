@@ -10,10 +10,22 @@ export interface Job {
   description: string;
   required_skills: string[];
   deadline: string | null;
+  salary_min: number | null;
+  salary_max: number | null;
   status: "draft" | "active" | "closed";
   created_at: string;
   candidate_count: number;
 }
+
+export interface JobListParams {
+  status?: string[];
+  skill?: string[];
+  min_salary?: number;
+  max_salary?: number;
+  q?: string;
+}
+
+export type PrepWarning = "resume_parse_failed" | "questions_fallback";
 
 export interface Interview {
   id: string;
@@ -30,6 +42,7 @@ export interface Interview {
   candidate_full_name?: string;
   candidate_email?: string;
   overall_score?: number;
+  prep_warnings?: PrepWarning[];
 }
 
 export interface Question {
@@ -63,6 +76,12 @@ export interface Invitation {
   token: string;
   url: string;
   interview_id: string;
+  emailed?: boolean;
+}
+
+export interface InvitationCreatePayload {
+  candidate_email?: string;
+  candidate_name?: string;
 }
 
 export interface JobQuestion {
@@ -116,6 +135,12 @@ export interface InterviewDetail {
   questions: QuestionDetail[];
 }
 
+export interface FunnelStage {
+  name: string;
+  count: number;
+  pct_of_invited: number;
+}
+
 export interface AdminStats {
   total_recruiters: number;
   total_jobs: number;
@@ -125,6 +150,7 @@ export interface AdminStats {
   total_interviews_submitted: number;
   total_interviews_evaluated: number;
   average_overall_score: number | null;
+  funnel: FunnelStage[];
 }
 
 export interface Profile {
@@ -138,6 +164,17 @@ export interface Profile {
 const api = axios.create({
   baseURL: "/api",
   headers: { "Content-Type": "application/json" },
+  // FastAPI Query(list[str]) expects repeated keys (?skill=A&skill=B), not the
+  // bracketed array form axios emits by default (?skill[]=A&skill[]=B).
+  paramsSerializer: (params) => {
+    const u = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v === undefined || v === null) continue;
+      if (Array.isArray(v)) v.forEach((item) => u.append(k, String(item)));
+      else u.append(k, String(v));
+    }
+    return u.toString();
+  },
 });
 
 api.interceptors.request.use(async (config) => {
@@ -172,14 +209,19 @@ export const authApi = {
 // ── Jobs ──────────────────────────────────────────────────────────────────────
 
 export const jobsApi = {
-  list: (): Promise<Job[]> => api.get("/v1/jobs").then((r) => r.data),
+  list: (params: JobListParams = {}): Promise<Job[]> =>
+    api.get("/v1/jobs", { params }).then((r) => r.data),
   get: (id: string): Promise<Job> => api.get(`/v1/jobs/${id}`).then((r) => r.data),
   create: (data: Partial<Job>): Promise<Job> => api.post("/v1/jobs", data).then((r) => r.data),
   update: (id: string, data: Partial<Job>): Promise<Job> =>
     api.patch(`/v1/jobs/${id}`, data).then((r) => r.data),
   delete: (id: string) => api.delete(`/v1/jobs/${id}`),
-  createInvitation: (jobId: string): Promise<Invitation> =>
-    api.post(`/v1/jobs/${jobId}/invitations`).then((r) => r.data),
+  createInvitation: (jobId: string, payload?: InvitationCreatePayload): Promise<Invitation> =>
+    api.post(`/v1/jobs/${jobId}/invitations`, payload ?? {}).then((r) => r.data),
+  createInvitationsBatch: (jobId: string, count: number): Promise<{ invitations: Invitation[] }> =>
+    api.post(`/v1/jobs/${jobId}/invitations/batch`, { count }).then((r) => r.data),
+  restartInterview: (jobId: string, interviewId: string): Promise<Invitation> =>
+    api.post(`/v1/jobs/${jobId}/interviews/${interviewId}/restart`).then((r) => r.data),
   listInterviews: (jobId: string): Promise<Interview[]> =>
     api.get(`/v1/jobs/${jobId}/interviews`).then((r) => r.data),
   getResults: (jobId: string): Promise<CandidateResult[]> =>
@@ -194,9 +236,28 @@ export const jobsApi = {
 
 // ── Interviews (public — candidate flow) ──────────────────────────────────────
 
+export interface SelfResult {
+  interview_id: string;
+  processing_status: "pending" | "done" | "failed";
+  submitted_at: string | null;
+  job_title: string | null;
+  candidate_full_name: string | null;
+  evaluation: {
+    overall_score: number;
+    technical_score: number;
+    communication_score: number;
+    experience_score: number;
+    summary: string;
+    strengths: string[];
+    weaknesses: string[];
+  } | null;
+}
+
 export const interviewApi = {
   getByToken: (token: string): Promise<Interview> =>
     api.get(`/v1/interview/${token}`).then((r) => r.data),
+  getSelfResult: (token: string): Promise<SelfResult> =>
+    api.get(`/v1/interview/${token}/result`).then((r) => r.data),
   start: (
     token: string,
     data: { full_name: string; email: string; consent_accepted: boolean }

@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, Text, DateTime, Enum, ForeignKey
+from sqlalchemy import Column, String, Text, DateTime, Enum, ForeignKey, Integer
 from sqlalchemy.dialects.postgresql import UUID, ARRAY
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
@@ -15,6 +15,10 @@ class Job(Base):
     description = Column(Text, nullable=False)
     required_skills = Column(ARRAY(String), nullable=False, default=list)
     deadline = Column(DateTime(timezone=True), nullable=True)
+    # Salary range is annual in the listing's reference currency. Both nullable so a
+    # recruiter can advertise a single-sided range or omit pay entirely.
+    salary_min = Column(Integer, nullable=True)
+    salary_max = Column(Integer, nullable=True)
     status = Column(
         Enum("draft", "active", "closed", name="job_status"),
         nullable=False,

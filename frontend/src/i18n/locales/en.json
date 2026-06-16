@@ -1,0 +1,48 @@
+{
+  "common": {
+    "loading": "Loading…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "copy": "Copy",
+    "copied": "Copied!"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "jobs": "Jobs",
+    "admin": "Admin",
+    "logout": "Logout"
+  },
+  "jobs": {
+    "title": "Job Openings",
+    "subtitle": "Manage active listings and track candidate pipelines.",
+    "create": "Create New Job",
+    "bulkInvite": "Bulk invite",
+    "noJobs": "No jobs found. Create your first job opening.",
+    "filters": {
+      "search": "Search jobs…",
+      "allStatuses": "All Statuses",
+      "skillsLabel": "Skills:",
+      "clear": "Clear"
+    }
+  },
+  "interview": {
+    "welcome": "Welcome to your interview",
+    "consent": "I consent to HRing recording and processing my interview responses for evaluation purposes, in accordance with the privacy policy.",
+    "start": "Start interview →",
+    "uploadResume": "Upload your resume",
+    "preparing": "Preparing your interview…",
+    "preparingHelp": "Our AI is reading your resume and crafting tailored questions. This usually takes 30–60 seconds.",
+    "submitted": "Interview submitted!",
+    "viewResult": "View my result"
+  },
+  "result": {
+    "title": "Your interview result",
+    "pendingTitle": "Evaluation in progress",
+    "pendingBody": "Our AI is still reviewing your answers. This page will refresh automatically — usually within a couple of minutes.",
+    "scoreBreakdown": "Score breakdown",
+    "summary": "Summary",
+    "strengths": "Strengths",
+    "improve": "Areas to improve"
+  }
+}

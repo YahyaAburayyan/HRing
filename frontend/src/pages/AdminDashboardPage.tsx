@@ -80,23 +80,46 @@ export default function AdminDashboardPage() {
 
           <div className="bg-surface-container-lowest border border-[#E2E8F0] rounded-xl p-lg">
             <h3 className="font-label-md text-label-md text-on-surface-variant mb-md flex items-center gap-sm">
-              <span className="material-symbols-outlined text-[20px]">assignment</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">assignment</span>
               Interview Funnel
             </h3>
-            <div className="flex flex-col gap-sm">
-              <div className="flex items-center justify-between font-body-sm text-body-sm">
-                <span>Total sent</span>
-                <span className="font-semibold text-on-surface">{isLoading ? "—" : (stats?.total_interviews ?? 0)}</span>
+            {isLoading || !stats?.funnel?.length ? (
+              <div className="text-on-surface-variant text-sm">—</div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {stats.funnel.map((stage, i) => {
+                  const prev = i > 0 ? stats.funnel[i - 1] : null;
+                  const dropoffPct = prev && prev.count > 0
+                    ? Math.round(100 * (1 - stage.count / prev.count))
+                    : 0;
+                  return (
+                    <div key={stage.name}>
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-on-surface">{stage.name}</span>
+                        <span className="font-semibold text-on-surface">
+                          {stage.count}
+                          <span className="text-on-surface-variant font-normal ml-1">({stage.pct_of_invited}%)</span>
+                        </span>
+                      </div>
+                      <div className="h-1.5 bg-surface-container-low rounded-full overflow-hidden mt-1">
+                        <div
+                          style={{ width: `${stage.pct_of_invited}%` }}
+                          className="h-full bg-indigo-500 rounded-full transition-all"
+                          role="progressbar"
+                          aria-valuenow={stage.pct_of_invited}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label={`${stage.name} stage: ${stage.pct_of_invited}% of invited`}
+                        />
+                      </div>
+                      {prev && dropoffPct > 0 && (
+                        <p className="text-[11px] text-amber-700 mt-0.5">↓ {dropoffPct}% drop-off from {prev.name}</p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-              <div className="flex items-center justify-between font-body-sm text-body-sm">
-                <span>Submitted</span>
-                <span className="font-semibold text-on-surface">{isLoading ? "—" : (stats?.total_interviews_submitted ?? 0)}</span>
-              </div>
-              <div className="flex items-center justify-between font-body-sm text-body-sm">
-                <span>Evaluated</span>
-                <span className="font-semibold text-emerald-600">{isLoading ? "—" : (stats?.total_interviews_evaluated ?? 0)}</span>
-              </div>
-            </div>
+            )}
           </div>
 
           <div className="bg-surface-container-lowest border border-[#E2E8F0] rounded-xl p-lg">

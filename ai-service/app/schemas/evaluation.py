@@ -38,6 +38,12 @@ class CandidateResult(BaseModel):
     per_question_breakdown: Any
 
 
+class FunnelStage(BaseModel):
+    name: str
+    count: int
+    pct_of_invited: float
+
+
 class AdminStats(BaseModel):
     total_recruiters: int
     total_jobs: int
@@ -47,3 +53,6 @@ class AdminStats(BaseModel):
     total_interviews_submitted: int
     total_interviews_evaluated: int
     average_overall_score: Optional[float]
+    # Conversion funnel: invited → started → submitted → evaluated. Each stage
+    # also carries its % of the prior stage so the recruiter sees the drop-off.
+    funnel: list[FunnelStage] = []
