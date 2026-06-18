@@ -1,3 +1,4 @@
+import json
 import time
 from typing import Generator, Optional
 from fastapi import Depends, HTTPException, Header
@@ -28,7 +29,15 @@ def _get_jwks() -> list:
             _jwks_fetched_at = now
         except Exception:
             if _jwks_cache is None:
-                _jwks_cache = []
+                # Network fetch failed (e.g. Docker DNS). Fall back to the
+                # SUPABASE_JWKS_JSON env var if set.
+                if settings.SUPABASE_JWKS_JSON:
+                    try:
+                        _jwks_cache = json.loads(settings.SUPABASE_JWKS_JSON).get("keys", [])
+                    except Exception:
+                        _jwks_cache = []
+                else:
+                    _jwks_cache = []
     return _jwks_cache
 
 

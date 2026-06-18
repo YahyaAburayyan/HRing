@@ -1,9 +1,4 @@
-"""Shared pytest fixtures.
-
-Most tests in this suite are pure — they exercise scoring/aggregation logic
-that doesn't touch the database, LLM, or HTTP. Heavyweight integration
-fixtures (DB, app client) live here too so future tests can opt in.
-"""
+"""Shared fixtures for the HRing test suite."""
 import io
 import zipfile
 from types import SimpleNamespace
@@ -127,6 +122,7 @@ def upload(client: TestClient, data: bytes, content_type: str = PDF_MIME) -> obj
         f"/api/v1/interview/{FAKE_TOKEN}/resume",
         files={"file": ("resume", io.BytesIO(data), content_type)},
     )
+
 
 # ── Aggregator / question-generator fixtures ──────────────────────────────────
 

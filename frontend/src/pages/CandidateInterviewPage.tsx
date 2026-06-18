@@ -248,13 +248,22 @@ export default function CandidateInterviewPage() {
   }
 
   /* ── Resume Upload ── */
+  function validateAndSetFile(f: File) {
+    if (f.type === "application/pdf" || f.name.endsWith(".docx")) {
+      setError("");
+      setFile(f);
+    } else if (f.name.endsWith(".doc")) {
+      setError("Word .doc files are not supported — please save your CV as .docx or PDF.");
+    } else {
+      setError("Please upload a PDF or DOCX file.");
+    }
+  }
+
   function handleFileDrop(e: React.DragEvent) {
     e.preventDefault();
     setDragOver(false);
     const dropped = e.dataTransfer.files[0];
-    if (dropped && (dropped.type === "application/pdf" || dropped.name.endsWith(".docx"))) {
-      setFile(dropped);
-    }
+    if (dropped) validateAndSetFile(dropped);
   }
 
   async function handleResumeUpload() {
@@ -568,7 +577,7 @@ export default function CandidateInterviewPage() {
               )}
             </div>
             <input id="resume-input" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style={{ display: "none" }}
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); }} />
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) validateAndSetFile(f); }} />
             <button style={S.btn(!file || uploadingResume)} disabled={!file || uploadingResume} onClick={handleResumeUpload}>
               {uploadingResume ? "Uploading…" : "Upload & continue →"}
             </button>
