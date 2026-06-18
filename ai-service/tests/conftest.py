@@ -10,6 +10,17 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.dependencies import get_db
+from app.rate_limit import limiter as _rate_limiter
+
+# ── Rate-limiter: disabled for all tests ─────────────────────────────────────
+
+@pytest.fixture(autouse=True)
+def _disable_rate_limiter():
+    """Disable slowapi rate limiting for every test in the suite."""
+    original = _rate_limiter.enabled
+    _rate_limiter.enabled = False
+    yield
+    _rate_limiter.enabled = original
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
