@@ -9,8 +9,6 @@ and positional correctness (magic not at start → rejected).
 import io
 import zipfile
 
-import pytest
-
 from app.routers.interviews import _sniff_mime
 
 PDF_MIME  = "application/pdf"
