@@ -85,6 +85,8 @@ def create_job(
         description=body.description,
         required_skills=body.required_skills,
         deadline=body.deadline,
+        salary_min=body.salary_min,
+        salary_max=body.salary_max,
         status=body.status,
     )
     db.add(job)
