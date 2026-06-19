@@ -3,6 +3,57 @@ import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import Navbar from "../components/Navbar";
 import { jobsApi, candidatesApi, type CandidateResult, type InterviewDetail, type QuestionDetail } from "../services/api";
+import { useRealtimeInvalidation } from "../hooks/useRealtimeInvalidation";
+
+function csvEscape(v: unknown): string {
+  if (v == null) return "";
+  const s = String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function exportResultsCsv(jobId: string, results: CandidateResult[]) {
+  const headers = [
+    "rank",
+    "candidate_name",
+    "candidate_email",
+    "processing_status",
+    "overall_score",
+    "technical_score",
+    "communication_score",
+    "experience_score",
+    "submitted_at",
+    "summary",
+    "strengths",
+    "weaknesses",
+  ];
+  const evaluated = results.filter((r) => r.processing_status === "done");
+  evaluated.sort((a, b) => (b.overall_score ?? 0) - (a.overall_score ?? 0));
+  const otherRows = results.filter((r) => r.processing_status !== "done");
+  const rows = [...evaluated, ...otherRows].map((r, i) => [
+    i + 1,
+    r.candidate_full_name ?? "",
+    r.candidate_email ?? "",
+    r.processing_status,
+    r.overall_score ?? "",
+    r.technical_score ?? "",
+    r.communication_score ?? "",
+    r.experience_score ?? "",
+    r.submitted_at ?? "",
+    r.summary ?? "",
+    (r.strengths ?? []).join("; "),
+    (r.weaknesses ?? []).join("; "),
+  ]);
+  const csv = [headers, ...rows].map((row) => row.map(csvEscape).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `candidates-${jobId}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 
 function ScoreCircle({ value, size = 56 }: { value: number | null; size?: number }) {
   if (value === null) return <span className="text-on-surface-variant font-label-md text-label-md">Pending</span>;
@@ -122,6 +173,7 @@ function QuestionCard({ q, index }: { q: QuestionDetail; index: number }) {
 function CandidateRow({ result, rank }: { result: CandidateResult; rank: number }) {
   const [expanded, setExpanded] = useState(false);
   const pct = result.overall_score !== null ? Math.round(result.overall_score * 10) : null;
+  const panelId = `cand-panel-${result.interview_id}`;
 
   const { data: detail, isFetching } = useQuery<InterviewDetail>({
     queryKey: ["interview-detail", result.interview_id],
@@ -135,7 +187,10 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
       {/* Summary row */}
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="w-full flex items-center gap-md p-lg text-left hover:bg-surface-container-low transition-colors"
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        aria-label={`${expanded ? "Collapse" : "Expand"} candidate ${result.candidate_full_name ?? "anonymous"}, ranked ${rank}`}
+        className="w-full flex items-center gap-md p-lg text-left hover:bg-surface-container-low transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset"
       >
         <div className="w-8 h-8 rounded-full bg-secondary/10 text-secondary font-bold text-sm flex items-center justify-center flex-shrink-0">
           {rank}
@@ -148,14 +203,14 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
         </div>
         <StatusBadge status={result.processing_status} />
         <ScoreCircle value={result.overall_score} size={52} />
-        <span className="material-symbols-outlined text-on-surface-variant text-[20px] transition-transform" style={{ transform: expanded ? "rotate(180deg)" : "none" }}>
+        <span aria-hidden="true" className="material-symbols-outlined text-on-surface-variant text-[20px] transition-transform" style={{ transform: expanded ? "rotate(180deg)" : "none" }}>
           expand_more
         </span>
       </button>
 
       {/* Expanded detail */}
       {expanded && (
-        <div className="border-t border-[#E2E8F0] p-lg flex flex-col gap-lg">
+        <div id={panelId} role="region" aria-label={`Details for candidate ${result.candidate_full_name ?? "anonymous"}`} className="border-t border-[#E2E8F0] p-lg flex flex-col gap-lg">
           {result.processing_status === "failed" && (
             <p className="font-body-sm text-body-sm text-on-surface-variant">Evaluation failed for this candidate.</p>
           )}
@@ -269,6 +324,12 @@ export default function RecruiterResultsPage() {
     },
   });
 
+  // Live-refresh when another recruiter session submits an answer or evaluation
+  // lands. Both watches use the same query key so duplicate invalidations are
+  // cheap (TanStack collapses them).
+  useRealtimeInvalidation("interviews", ["job-results", id]);
+  useRealtimeInvalidation("evaluations", ["job-results", id]);
+
   const evaluated = results.filter((r) => r.processing_status === "done");
   const pending = results.filter((r) => r.processing_status === "pending");
   const failed = results.filter((r) => r.processing_status === "failed");
@@ -280,8 +341,8 @@ export default function RecruiterResultsPage() {
         {/* Header */}
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-md mb-xl">
           <div>
-            <Link to={`/jobs/${id}`} className="inline-flex items-center gap-xs font-body-sm text-body-sm text-on-surface-variant hover:text-secondary mb-sm transition-colors">
-              <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+            <Link to={`/jobs/${id}`} className="inline-flex items-center gap-xs font-body-sm text-body-sm text-on-surface-variant hover:text-secondary mb-sm transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 rounded">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">arrow_back</span>
               Back to job
             </Link>
             <h1 className="font-h1 text-h1 text-on-surface">Candidate Results</h1>
@@ -289,12 +350,23 @@ export default function RecruiterResultsPage() {
               Ranked by AI overall score · {results.length} candidate{results.length !== 1 ? "s" : ""}
             </p>
           </div>
-          {pending.length > 0 && (
-            <div className="flex items-center gap-sm text-amber-700 bg-amber-50 border border-amber-200 px-md py-sm rounded-lg font-body-sm text-body-sm">
-              <span className="material-symbols-outlined text-[18px]">hourglass_empty</span>
-              {pending.length} evaluation{pending.length !== 1 ? "s" : ""} in progress…
-            </div>
-          )}
+          <div className="flex items-center gap-md">
+            {pending.length > 0 && (
+              <div className="flex items-center gap-sm text-amber-700 bg-amber-50 border border-amber-200 px-md py-sm rounded-lg font-body-sm text-body-sm" role="status">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">hourglass_empty</span>
+                {pending.length} evaluation{pending.length !== 1 ? "s" : ""} in progress…
+              </div>
+            )}
+            <button
+              onClick={() => id && exportResultsCsv(id, results)}
+              disabled={results.length === 0}
+              className="inline-flex items-center gap-xs bg-secondary text-on-secondary font-label-md text-label-md px-lg py-sm rounded hover:bg-secondary-container disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-indigo-500"
+              aria-label="Export all candidate results as CSV"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">download</span>
+              Export CSV
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -304,13 +376,13 @@ export default function RecruiterResultsPage() {
         )}
 
         {isLoading ? (
-          <div className="py-xl text-center text-on-surface-variant">Loading results…</div>
+          <div className="py-xl text-center text-on-surface-variant" role="status">Loading results…</div>
         ) : results.length === 0 ? (
-          <div className="py-xl text-center text-on-surface-variant">
+          <div className="py-xl text-center text-on-surface-variant" role="status">
             No candidates have submitted interviews yet.
           </div>
         ) : (
-          <div className="flex flex-col gap-sm">
+          <div className="flex flex-col gap-sm" aria-busy={isLoading}>
             {/* Evaluated candidates (ranked) */}
             {evaluated.map((result, i) => (
               <CandidateRow key={result.interview_id} result={result} rank={i + 1} />

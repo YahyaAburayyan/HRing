@@ -30,6 +30,9 @@ class InterviewWithDetails(InterviewRead):
     candidate_full_name: Optional[str] = None
     candidate_email: Optional[str] = None
     overall_score: Optional[float] = None
+    # Non-fatal AI-prep failures the candidate UI can show as banners. Values:
+    # "resume_parse_failed", "questions_fallback". Empty list when prep was clean.
+    prep_warnings: list[str] = []
 
 
 class TextAnswerSubmit(BaseModel):

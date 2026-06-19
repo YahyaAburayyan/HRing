@@ -1,6 +1,7 @@
 """Shared fixtures for the HRing test suite."""
 import io
 import zipfile
+from types import SimpleNamespace
 from uuid import uuid4
 from unittest.mock import MagicMock, AsyncMock, patch
 
@@ -9,6 +10,17 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.dependencies import get_db
+from app.rate_limit import limiter as _rate_limiter
+
+# ── Rate-limiter: disabled for all tests ─────────────────────────────────────
+
+@pytest.fixture(autouse=True)
+def _disable_rate_limiter():
+    """Disable slowapi rate limiting for every test in the suite."""
+    original = _rate_limiter.enabled
+    _rate_limiter.enabled = False
+    yield
+    _rate_limiter.enabled = original
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -121,3 +133,38 @@ def upload(client: TestClient, data: bytes, content_type: str = PDF_MIME) -> obj
         f"/api/v1/interview/{FAKE_TOKEN}/resume",
         files={"file": ("resume", io.BytesIO(data), content_type)},
     )
+
+
+# ── Aggregator / question-generator fixtures ──────────────────────────────────
+
+@pytest.fixture
+def make_question():
+    """Cheap stand-in for SQLAlchemy Question rows used by the aggregator."""
+    def _make(qtype: str = "technical", text: str = "Tell me about X"):
+        return SimpleNamespace(type=qtype, text=text)
+    return _make
+
+
+@pytest.fixture
+def make_eval_entry(make_question):
+    """Build one {"question", "eval"} entry as the pipeline persists it."""
+    def _make(
+        qtype: str = "technical",
+        relevance: float = 7.0,
+        clarity: float = 7.0,
+        depth: float = 7.0,
+        evidence: str = "",
+        justification: str = "",
+        text: str = "Tell me about X",
+    ):
+        return {
+            "question": make_question(qtype=qtype, text=text),
+            "eval": {
+                "relevance": relevance,
+                "clarity": clarity,
+                "depth": depth,
+                "evidence": evidence,
+                "justification": justification,
+            },
+        }
+    return _make

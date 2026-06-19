@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, BackgroundTasks, Request
 from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from app.models.interview import Interview
@@ -8,6 +8,7 @@ from app.models.candidate import Candidate
 from app.models.job import Job
 from app.models.question import Question
 from app.models.response import Response
+from app.rate_limit import limiter
 from app.schemas.interview import InterviewStart, InterviewWithDetails, TextAnswerSubmit
 from app.schemas.question import QuestionRead
 
@@ -31,6 +32,30 @@ def _sniff_mime(data: bytes) -> str | None:
         if data.startswith(magic):
             return mime
     return None
+
+
+def _build_prep_warnings(interview: Interview, db: Session) -> list[str]:
+    """Surface AI-prep failures to the candidate UI.
+
+    Only emits warnings once prep is complete (questions exist) — otherwise the
+    candidate would see "resume parse failed" while the background task is still
+    running.
+    """
+    if not interview.candidate_id:
+        return []
+    qs_count = db.query(Question).filter(Question.interview_id == interview.id).count()
+    if qs_count == 0:
+        return []
+    candidate = db.query(Candidate).filter(Candidate.id == interview.candidate_id).first()
+    if not candidate:
+        return []
+    meta = (candidate.parsed_resume or {}).get("_meta") or {}
+    warnings: list[str] = []
+    if meta.get("resume_parsed") is False:
+        warnings.append("resume_parse_failed")
+    if meta.get("questions_source") == "fallback":
+        warnings.append("questions_fallback")
+    return warnings
 
 
 def _interview_or_404(token: str, db: Session) -> Interview:
@@ -71,6 +96,7 @@ def get_interview(token: str, db: Session = Depends(get_db)):
         job_description=job.description if job else None,
         candidate_full_name=candidate.full_name if candidate else None,
         candidate_email=candidate.email if candidate else None,
+        prep_warnings=_build_prep_warnings(interview, db),
     )
 
 
@@ -116,7 +142,9 @@ def start_interview(token: str, body: InterviewStart, db: Session = Depends(get_
 
 
 @router.post("/interview/{token}/resume")
+@limiter.limit("5/minute")
 async def upload_resume(
+    request: Request,
     token: str,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
@@ -167,13 +195,25 @@ async def _parse_and_generate_questions(interview_id, candidate_id, file_bytes, 
     from app.models.job_question import JobQuestion
     from app.services.resume_parser import parse_resume
     from app.services.question_generator import generate_questions
+    from sqlalchemy.orm.attributes import flag_modified
 
     db = SessionLocal()
     try:
         parsed = await parse_resume(file_bytes, mime_type)
+        # `parsed` is "ok" when the LLM returned at least a skills array — that's the
+        # marker we use to decide whether to warn the candidate that their resume
+        # didn't read cleanly (scanned PDF, weird formatting, OCR fallback empty).
+        resume_ok = bool(parsed) and not parsed.get("error") and "skills" in parsed
+
+        if not isinstance(parsed, dict):
+            parsed = {}
+        parsed.setdefault("_meta", {})
+        parsed["_meta"]["resume_parsed"] = resume_ok
+
         candidate = db.query(Candidate).filter(Candidate.id == candidate_id).first()
         if candidate:
             candidate.parsed_resume = parsed
+            flag_modified(candidate, "parsed_resume")
             db.commit()
 
         job = db.query(Job).filter(Job.id == job_id).first()
@@ -201,7 +241,7 @@ async def _parse_and_generate_questions(interview_id, candidate_id, file_bytes, 
             ))
             slot += 1
 
-        questions_data = await generate_questions(
+        questions_data, used_fallback = await generate_questions(
             job_description=job.description,
             required_skills=job.required_skills or [],
             parsed_resume=parsed,
@@ -216,6 +256,15 @@ async def _parse_and_generate_questions(interview_id, candidate_id, file_bytes, 
                 expected_signals=q.get("expected_signals", []),
             ))
             slot += 1
+
+        if candidate:
+            # Re-read in case it was modified elsewhere; setdefault keeps prior keys.
+            meta = (candidate.parsed_resume or {}).get("_meta") or {}
+            meta["questions_source"] = "fallback" if used_fallback else "ai"
+            if not isinstance(candidate.parsed_resume, dict):
+                candidate.parsed_resume = {}
+            candidate.parsed_resume["_meta"] = meta
+            flag_modified(candidate, "parsed_resume")
 
         db.commit()
     except Exception as e:
@@ -239,7 +288,9 @@ def get_questions(token: str, db: Session = Depends(get_db)):
 
 
 @router.post("/interview/{token}/responses/{question_id}/video")
+@limiter.limit("30/minute")
 async def submit_video_response(
+    request: Request,
     token: str,
     question_id: UUID,
     file: UploadFile = File(...),
@@ -302,6 +353,41 @@ def submit_text_response(
     db.commit()
 
     return {"status": "saved"}
+
+
+@router.get("/interview/{token}/result")
+def get_self_result(token: str, db: Session = Depends(get_db)):
+    """Candidate-facing scorecard (slim).
+
+    Returns a stripped-down version of the recruiter view: overall score,
+    section scores, summary, strengths/weaknesses. Per-question text and the
+    AI's justification are intentionally hidden — those are recruiter-only.
+    """
+    interview = _interview_or_404(token, db)
+    if interview.status != "submitted":
+        raise HTTPException(status_code=409, detail="Interview not yet submitted")
+
+    from app.models.evaluation import Evaluation
+    evaluation = db.query(Evaluation).filter(Evaluation.interview_id == interview.id).first()
+    job = db.query(Job).filter(Job.id == interview.job_id).first()
+    candidate = db.query(Candidate).filter(Candidate.id == interview.candidate_id).first() if interview.candidate_id else None
+
+    return {
+        "interview_id": str(interview.id),
+        "processing_status": interview.processing_status,
+        "submitted_at": interview.submitted_at.isoformat() if interview.submitted_at else None,
+        "job_title": job.title if job else None,
+        "candidate_full_name": candidate.full_name if candidate else None,
+        "evaluation": None if not evaluation else {
+            "overall_score": evaluation.overall_score,
+            "technical_score": evaluation.technical_score,
+            "communication_score": evaluation.communication_score,
+            "experience_score": evaluation.experience_score,
+            "summary": evaluation.summary,
+            "strengths": evaluation.strengths or [],
+            "weaknesses": evaluation.weaknesses or [],
+        },
+    }
 
 
 @router.post("/interview/{token}/submit")
@@ -448,6 +534,25 @@ async def _run_evaluation_pipeline(interview_id: UUID):
 
         interview.processing_status = "done"
         db.commit()
+
+        # Email the recruiter that scores are ready. Their email lives in the
+        # Supabase auth schema, not in profiles, so we go through the admin API.
+        try:
+            from app.services.supabase_admin import get_user_email
+            from app.services.emailer import send_results_ready
+            from app.config import settings as _settings
+            if job and job.recruiter_id:
+                recruiter_email = await get_user_email(str(job.recruiter_id))
+                if recruiter_email:
+                    await send_results_ready(
+                        to=recruiter_email,
+                        candidate_name=candidate.full_name if candidate else "",
+                        job_title=job.title if job else "",
+                        results_link=f"{_settings.FRONTEND_URL}/jobs/{job.id}/results",
+                    )
+        except Exception:
+            import traceback
+            traceback.print_exc()
 
     except Exception:
         db = SessionLocal()

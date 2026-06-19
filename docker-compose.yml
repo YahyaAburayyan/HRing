@@ -33,18 +33,11 @@ services:
     extra_hosts:
       - "aws-1-ap-southeast-2.pooler.supabase.com:52.65.247.42"
       - "bfnacnomsgoyjemwggeg.supabase.co:172.64.149.246"
+    env_file:
+      - .env
     environment:
-      DATABASE_URL: ${DATABASE_URL}
-      SUPABASE_URL: ${SUPABASE_URL}
-      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
-      GROQ_API_KEY: ${GROQ_API_KEY}
+      # Internal Docker network overrides — must point to container names, not localhost.
       R2_ENDPOINT_URL: http://minio:9000
-      R2_ACCESS_KEY_ID: minioadmin
-      R2_SECRET_ACCESS_KEY: minioadmin
-      R2_BUCKET: hring
-      FRONTEND_URL: http://localhost:5173
       # Fallback JWKS for when Docker DNS can't reach Supabase.
       # Refresh with: curl https://bfnacnomsgoyjemwggeg.supabase.co/auth/v1/.well-known/jwks.json
       SUPABASE_JWKS_JSON: '{"keys":[{"alg":"ES256","crv":"P-256","ext":true,"key_ops":["verify"],"kid":"08f251d7-a56a-40bf-a90b-52064be4293b","kty":"EC","use":"sig","x":"VRM4eFX0GpvKxLfJ6JO71-Yt6hxuGZllJUmQvrfmJMI","y":"8mR3tgOUIOhKPUlfu_PVFWZ2bkLSYLfy5OOQOdZRq70"}]}'

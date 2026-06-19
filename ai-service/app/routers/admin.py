@@ -6,9 +6,15 @@ from app.models.profile import Profile
 from app.models.job import Job
 from app.models.interview import Interview
 from app.models.evaluation import Evaluation
-from app.schemas.evaluation import AdminStats
+from app.schemas.evaluation import AdminStats, FunnelStage
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
+
+
+def _pct(numerator: int, denominator: int) -> float:
+    if denominator <= 0:
+        return 0.0
+    return round(100.0 * numerator / denominator, 1)
 
 
 @router.get("/stats", response_model=AdminStats)
@@ -26,6 +32,22 @@ def get_stats(db: Session = Depends(get_db), _=Depends(require_admin)):
     )
     avg_score = db.query(func.avg(Evaluation.overall_score)).scalar()
 
+    # Funnel: invited (any interview row) → started (consent_accepted_at set) →
+    # submitted → evaluated. We compute % of the *invited* baseline at each
+    # step so drop-offs jump out at a glance.
+    total_started = (
+        db.query(func.count(Interview.id))
+        .filter(Interview.consent_accepted_at.isnot(None))
+        .scalar()
+        or 0
+    )
+    funnel = [
+        FunnelStage(name="Invited", count=total_interviews, pct_of_invited=100.0 if total_interviews else 0.0),
+        FunnelStage(name="Started", count=total_started, pct_of_invited=_pct(total_started, total_interviews)),
+        FunnelStage(name="Submitted", count=total_submitted, pct_of_invited=_pct(total_submitted, total_interviews)),
+        FunnelStage(name="Evaluated", count=total_evaluated, pct_of_invited=_pct(total_evaluated, total_interviews)),
+    ]
+
     return AdminStats(
         total_recruiters=total_recruiters,
         total_jobs=total_jobs,
@@ -35,4 +57,5 @@ def get_stats(db: Session = Depends(get_db), _=Depends(require_admin)):
         total_interviews_submitted=total_submitted,
         total_interviews_evaluated=total_evaluated,
         average_overall_score=round(float(avg_score), 2) if avg_score else None,
+        funnel=funnel,
     )

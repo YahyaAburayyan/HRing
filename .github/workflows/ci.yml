@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# Cancel a running CI build when new commits are pushed to the same PR —
+# saves minutes when someone is iterating quickly.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ── Backend (FastAPI + SQLAlchemy) ─────────────────────────────────────────
   backend:
@@ -32,7 +38,17 @@ jobs:
       - name: Lint with Ruff
         run: |
           pip install ruff
-          ruff check app/
+          ruff check app/ tests/
+
+      - name: Pytest
+        # pytest exits 5 when no tests are collected; treat that as success so
+        # frontend-only PRs don't fail this job spuriously.
+        run: |
+          set +e
+          pytest -q
+          status=$?
+          if [ $status -eq 5 ]; then exit 0; fi
+          exit $status
 
       - name: Build Docker image
         uses: docker/build-push-action@v5
@@ -61,6 +77,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: ESLint
+        run: npm run lint
 
       - name: Type-check & build
         run: npm run build

@@ -9,7 +9,7 @@ Tests cover:
   - Interview state gates (not found, wrong status, missing candidate)
   - Correct downstream behaviour (file extension, MIME forwarded to background task)
 """
-from unittest.mock import MagicMock, AsyncMock, patch, call
+from unittest.mock import AsyncMock, patch
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -18,7 +18,7 @@ import pytest
 from app.main import app
 from app.dependencies import get_db
 from tests.conftest import (
-    PDF_MIME, DOCX_MIME, MAX_RESUME_BYTES, FAKE_TOKEN,
+    PDF_MIME, DOCX_MIME, MAX_RESUME_BYTES,
     pdf_bytes, docx_bytes, doc_bytes, exe_bytes, png_bytes, jpeg_bytes, gif_bytes,
     elf_bytes, html_bytes, script_bytes, csv_bytes, xml_bytes, json_bytes,
     rtf_bytes,
@@ -49,13 +49,17 @@ def _make_client(interview=None, db=None):
             self_._p2 = patch("app.services.storage.upload_file")
             self_._p3 = patch("app.routers.interviews._parse_and_generate_questions",
                                new=AsyncMock())
-            self_._p1.start(); self_._p2.start(); self_._p3.start()
+            self_._p1.start()
+            self_._p2.start()
+            self_._p3.start()
             self_._tc = TestClient(app).__enter__()
             return self_._tc
 
         def __exit__(self_, *args):
             self_._tc.__exit__(*args)
-            self_._p1.stop(); self_._p2.stop(); self_._p3.stop()
+            self_._p1.stop()
+            self_._p2.stop()
+            self_._p3.stop()
             app.dependency_overrides.clear()
 
     return _Ctx()

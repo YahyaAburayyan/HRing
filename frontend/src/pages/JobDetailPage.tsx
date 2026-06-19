@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Navbar from "../components/Navbar";
 import { jobsApi, type Job, type Interview, type Invitation, type JobQuestion } from "../services/api";
+import { useRealtimeInvalidation } from "../hooks/useRealtimeInvalidation";
 
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
@@ -39,12 +40,17 @@ function GenerateLinkModal({ jobId, onClose }: { jobId: string; onClose: () => v
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [candidateEmail, setCandidateEmail] = useState("");
+  const [candidateName, setCandidateName] = useState("");
 
   async function generate() {
     setLoading(true);
     setError("");
     try {
-      const inv = await jobsApi.createInvitation(jobId);
+      const inv = await jobsApi.createInvitation(jobId, {
+        candidate_email: candidateEmail.trim() || undefined,
+        candidate_name: candidateName.trim() || undefined,
+      });
       setInvitation(inv);
       void queryClient.invalidateQueries({ queryKey: ["interviews", jobId] });
     } catch {
@@ -61,22 +67,40 @@ function GenerateLinkModal({ jobId, onClose }: { jobId: string; onClose: () => v
     setTimeout(() => setCopied(false), 2000);
   }
 
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) { if (e.key === "Escape") onClose(); }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return createPortal(
-    <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.5)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div style={{ background: "#fff", borderRadius: 12, boxShadow: "0 20px 60px rgba(0,0,0,0.2)", border: "1px solid #e5e7eb", width: "520px", maxWidth: "calc(100vw - 32px)", padding: 32 }}>
-        <h2 className="text-xl font-bold text-gray-900 mb-2">Generate Invitation Link</h2>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="gen-link-title"
+      onClick={onClose}
+      style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.5)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
+    >
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, boxShadow: "0 20px 60px rgba(0,0,0,0.2)", border: "1px solid #e5e7eb", width: "520px", maxWidth: "calc(100vw - 32px)", padding: 32 }}>
+        <h2 id="gen-link-title" className="text-xl font-bold text-gray-900 mb-2">Generate Invitation Link</h2>
         <p className="text-sm text-gray-500 mb-6">A unique interview link will be created. Share it directly with the candidate.</p>
         {error && (
           <div className="mb-4 px-4 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{error}</div>
         )}
         {invitation ? (
           <div>
+            {invitation.emailed && (
+              <div role="status" className="bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2 mb-3 text-sm text-emerald-800 flex items-center gap-2">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">mail</span>
+                Invite emailed to {candidateEmail}.
+              </div>
+            )}
             <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4 break-all text-sm text-indigo-700 mb-6 font-mono">
               {invitation.url}
             </div>
             <div className="flex gap-3">
               <button onClick={copy} className="flex-1 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2">
-                <span className="material-symbols-outlined text-[16px]">{copied ? "check" : "content_copy"}</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{copied ? "check" : "content_copy"}</span>
                 {copied ? "Copied!" : "Copy link"}
               </button>
               <button onClick={onClose} className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
@@ -85,14 +109,37 @@ function GenerateLinkModal({ jobId, onClose }: { jobId: string; onClose: () => v
             </div>
           </div>
         ) : (
-          <div className="flex gap-3">
-            <button onClick={generate} disabled={loading} className="flex-1 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors disabled:opacity-60 flex items-center justify-center gap-2">
-              <span className="material-symbols-outlined text-[16px]">link</span>
-              {loading ? "Generating…" : "Generate link"}
-            </button>
-            <button onClick={onClose} className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-              Cancel
-            </button>
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-gray-500">
+              Optionally fill in the candidate's email to email them the link automatically. Leave blank to just copy the URL.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <input
+                type="text"
+                placeholder="Candidate name (optional)"
+                aria-label="Candidate name"
+                value={candidateName}
+                onChange={(e) => setCandidateName(e.target.value)}
+                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus-visible:ring-2 focus-visible:ring-indigo-500"
+              />
+              <input
+                type="email"
+                placeholder="candidate@example.com (optional)"
+                aria-label="Candidate email"
+                value={candidateEmail}
+                onChange={(e) => setCandidateEmail(e.target.value)}
+                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus-visible:ring-2 focus-visible:ring-indigo-500"
+              />
+            </div>
+            <div className="flex gap-3 pt-1">
+              <button onClick={generate} disabled={loading} aria-busy={loading} className="flex-1 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors disabled:opacity-60 flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-indigo-500">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{candidateEmail ? "mail" : "link"}</span>
+                {loading ? "Generating…" : candidateEmail ? "Generate & email" : "Generate link"}
+              </button>
+              <button onClick={onClose} className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500">
+                Cancel
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -152,7 +199,9 @@ function MandatoryQuestionsPanel({ jobId, jobClosed }: { jobId: string; jobClose
       {/* Header */}
       <button
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between px-6 py-5 text-left"
+        aria-expanded={open}
+        aria-controls="mandatory-questions-body"
+        className="w-full flex items-center justify-between px-6 py-5 text-left focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset"
       >
         <h2 className="font-semibold text-[18px] text-slate-900 flex items-center gap-2">
           <span className="material-symbols-outlined text-slate-500">help</span>
@@ -169,7 +218,7 @@ function MandatoryQuestionsPanel({ jobId, jobClosed }: { jobId: string; jobClose
       </button>
 
       {open && (
-        <div className="px-6 pb-6">
+        <div id="mandatory-questions-body" className="px-6 pb-6">
           {/* Info banner */}
           <div className="flex items-start gap-2 bg-indigo-50 border border-indigo-100 rounded-lg px-4 py-3 mb-5 text-sm text-indigo-700">
             <span className="material-symbols-outlined text-[16px] mt-0.5 flex-shrink-0">info</span>
@@ -207,10 +256,11 @@ function MandatoryQuestionsPanel({ jobId, jobClosed }: { jobId: string; jobClose
                     ) : (
                       <button
                         onClick={() => setDeletingId(q.id)}
-                        className="flex-shrink-0 text-slate-400 hover:text-red-500 transition-colors"
+                        aria-label={`Delete mandatory question ${q.order}`}
+                        className="flex-shrink-0 text-slate-400 hover:text-red-500 transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
                         title="Delete question"
                       >
-                        <span className="material-symbols-outlined text-[18px]">delete</span>
+                        <span aria-hidden="true" className="material-symbols-outlined text-[18px]">delete</span>
                       </button>
                     )
                   )}
@@ -269,6 +319,84 @@ function MandatoryQuestionsPanel({ jobId, jobClosed }: { jobId: string; jobClose
   );
 }
 
+function InterviewRow({ iv, jobId }: { iv: Interview; jobId: string }) {
+  const queryClient = useQueryClient();
+  const [restarting, setRestarting] = useState(false);
+  const [newUrl, setNewUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const restartable =
+    iv.status === "expired" || iv.status === "failed" || iv.processing_status === "failed";
+
+  async function handleRestart() {
+    if (!window.confirm("Restart this interview? The candidate's previous answers will be wiped and a new link will be generated.")) return;
+    setRestarting(true);
+    try {
+      const inv = await jobsApi.restartInterview(jobId, iv.id);
+      setNewUrl(inv.url);
+      void queryClient.invalidateQueries({ queryKey: ["interviews", jobId] });
+    } catch {
+      window.alert("Failed to restart the interview.");
+    } finally {
+      setRestarting(false);
+    }
+  }
+
+  return (
+    <div className="py-4 flex items-center justify-between gap-md flex-wrap">
+      <div className="flex items-center gap-sm min-w-0">
+        <span aria-hidden="true" className="material-symbols-outlined text-slate-400 text-[20px]">person</span>
+        <div className="min-w-0">
+          <p className="font-label-md text-label-md text-slate-900 truncate">
+            {iv.candidate_full_name || (iv.candidate_id ? "Candidate" : "Pending (link not opened)")}
+          </p>
+          <p className="font-body-sm text-body-sm text-slate-400 font-mono truncate">
+            …{iv.invitation_token.slice(-12)}
+          </p>
+          {newUrl && (
+            <div className="mt-2 flex items-center gap-2 text-xs">
+              <span className="text-emerald-700 font-medium">New link:</span>
+              <code className="bg-slate-50 px-1.5 py-0.5 rounded font-mono truncate max-w-[260px]" title={newUrl}>{newUrl}</code>
+              <button
+                aria-label="Copy new link"
+                onClick={() => { navigator.clipboard.writeText(newUrl); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
+                className="text-indigo-600 hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+              >
+                {copied ? "copied" : "copy"}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-sm flex-wrap">
+        <InterviewStatusBadge status={iv.status} />
+        {iv.processing_status === "done" && (
+          <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-700">evaluated</span>
+        )}
+        {iv.processing_status === "failed" && (
+          <span className="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-700">eval failed</span>
+        )}
+        {iv.submitted_at && (
+          <span className="font-body-sm text-body-sm text-slate-400">
+            {new Date(iv.submitted_at).toLocaleDateString()}
+          </span>
+        )}
+        {restartable && (
+          <button
+            onClick={handleRestart}
+            disabled={restarting}
+            aria-busy={restarting}
+            className="px-3 py-1.5 rounded border border-slate-300 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-indigo-500 flex items-center gap-1"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">refresh</span>
+            {restarting ? "Restarting…" : "Restart"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
@@ -289,6 +417,11 @@ export default function JobDetailPage() {
     queryKey: ["interviews", id],
     queryFn: () => jobsApi.listInterviews(id!),
   });
+
+  // Reflect interview / evaluation activity from other recruiter sessions live.
+  useRealtimeInvalidation("interviews", ["interviews", id]);
+  useRealtimeInvalidation("evaluations", ["interviews", id]);
+  useRealtimeInvalidation("jobs", ["job", id]);
 
   async function handleSaveDescription() {
     if (!id || !descDraft.trim()) return;
@@ -395,10 +528,11 @@ export default function JobDetailPage() {
                   <p className="font-body-base text-body-base text-slate-600">{job.description}</p>
                   <button
                     onClick={() => { setDescDraft(job.description); setEditingDesc(true); }}
-                    className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-400 hover:text-indigo-600 flex-shrink-0 mt-0.5"
+                    aria-label="Edit job description"
+                    className="opacity-100 md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-slate-400 hover:text-indigo-600 flex-shrink-0 mt-0.5 focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
                     title="Edit description"
                   >
-                    <span className="material-symbols-outlined text-[16px]">edit</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[16px]">edit</span>
                   </button>
                 </div>
               )}
@@ -430,12 +564,22 @@ export default function JobDetailPage() {
 
         {/* Tabs */}
         <div className="border-b border-slate-200 mb-lg">
-          <nav className="-mb-px flex space-x-8">
+          <nav role="tablist" aria-label="Job sections" className="-mb-px flex space-x-8">
             {(["overview", "candidates"] as const).map((tab) => (
               <button
                 key={tab}
+                role="tab"
+                id={`tab-${tab}`}
+                aria-controls={`panel-${tab}`}
+                aria-selected={activeTab === tab}
+                tabIndex={activeTab === tab ? 0 : -1}
                 onClick={() => setActiveTab(tab)}
-                className={`whitespace-nowrap py-4 px-1 border-b-2 font-label-md text-label-md transition-colors capitalize ${activeTab === tab ? "border-indigo-500 text-indigo-600" : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"}`}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                    setActiveTab((cur) => (cur === "overview" ? "candidates" : "overview"));
+                  }
+                }}
+                className={`whitespace-nowrap py-4 px-1 border-b-2 font-label-md text-label-md transition-colors capitalize focus-visible:ring-2 focus-visible:ring-indigo-500 ${activeTab === tab ? "border-indigo-500 text-indigo-600" : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"}`}
               >
                 {tab}
                 {tab === "candidates" && (
@@ -450,7 +594,7 @@ export default function JobDetailPage() {
 
         {/* Overview tab */}
         {activeTab === "overview" && (
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+          <div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" className="grid grid-cols-1 md:grid-cols-12 gap-6">
             {/* Status control */}
             <div className="col-span-12 md:col-span-5">
               <div className="bg-white border border-slate-200 rounded-lg p-6 shadow-sm">
@@ -467,7 +611,9 @@ export default function JobDetailPage() {
                           key={s}
                           onClick={() => handleStatusChange(s)}
                           disabled={updatingStatus || job.status === s}
-                          className={`px-4 py-2 rounded-lg text-sm font-medium border transition-colors disabled:opacity-60 ${job.status === s ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"}`}
+                          aria-pressed={job.status === s}
+                          aria-label={`Set status to ${s}`}
+                          className={`px-4 py-2 rounded-lg text-sm font-medium border transition-colors disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-indigo-500 ${job.status === s ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"}`}
                         >
                           {s}
                         </button>
@@ -533,7 +679,7 @@ export default function JobDetailPage() {
 
         {/* Candidates tab */}
         {activeTab === "candidates" && (
-          <div className="bg-white border border-slate-200 rounded-lg p-6 shadow-sm">
+          <div id="panel-candidates" role="tabpanel" aria-labelledby="tab-candidates" className="bg-white border border-slate-200 rounded-lg p-6 shadow-sm">
             <div className="flex items-center justify-between mb-6">
               <h2 className="font-semibold text-[18px] text-slate-900">Interview Links</h2>
               <div className="flex gap-3">
@@ -563,30 +709,7 @@ export default function JobDetailPage() {
             ) : (
               <div className="divide-y divide-slate-200">
                 {interviews.map((iv) => (
-                  <div key={iv.id} className="py-4 flex items-center justify-between gap-md flex-wrap">
-                    <div className="flex items-center gap-sm min-w-0">
-                      <span className="material-symbols-outlined text-slate-400 text-[20px]">person</span>
-                      <div className="min-w-0">
-                        <p className="font-label-md text-label-md text-slate-900 truncate">
-                          {iv.candidate_id ? "Candidate" : "Pending (link not opened)"}
-                        </p>
-                        <p className="font-body-sm text-body-sm text-slate-400 font-mono truncate">
-                          …{iv.invitation_token.slice(-12)}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-sm flex-wrap">
-                      <InterviewStatusBadge status={iv.status} />
-                      {iv.processing_status === "done" && (
-                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-700">evaluated</span>
-                      )}
-                      {iv.submitted_at && (
-                        <span className="font-body-sm text-body-sm text-slate-400">
-                          {new Date(iv.submitted_at).toLocaleDateString()}
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                  <InterviewRow key={iv.id} iv={iv} jobId={id!} />
                 ))}
               </div>
             )}

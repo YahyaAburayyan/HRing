@@ -8,6 +8,7 @@ import DashboardPage from "./pages/DashboardPage";
 import JobsPage from "./pages/JobsPage";
 import JobDetailPage from "./pages/JobDetailPage";
 import CandidateInterviewPage from "./pages/CandidateInterviewPage";
+import CandidateResultPage from "./pages/CandidateResultPage";
 import RecruiterResultsPage from "./pages/RecruiterResultsPage";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 
@@ -23,6 +24,7 @@ export default function App() {
 
           {/* Candidate public routes — no auth */}
           <Route path="/interview/:token" element={<CandidateInterviewPage />} />
+          <Route path="/interview/:token/result" element={<CandidateResultPage />} />
 
           {/* Recruiter protected routes */}
           <Route
