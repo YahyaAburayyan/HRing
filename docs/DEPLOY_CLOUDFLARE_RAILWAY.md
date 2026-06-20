@@ -47,9 +47,14 @@ From supabase.com → your project:
    SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER, SMTP_PASSWORD,
    SMTP_FROM, SMTP_FROM_NAME=HRing
    ```
-   Leave `FRONTEND_URL` for step 5. (`SENTRY_DSN` optional.) Don't set `PORT` —
-   Railway injects it and the Dockerfile binds to it.
-4. **Settings → Networking → Generate Domain** → copy the URL, e.g.
+   Leave `FRONTEND_URL` for step 5. (`SENTRY_DSN` optional.) Also set
+   `PORT=8000` explicitly — the Dockerfile binds to `${PORT:-8000}`, and a fixed
+   value makes the domain's target port predictable (avoids "Application failed
+   to respond").
+4. **Settings → Deploy → Health Check Path** = `/health` (Railway waits for a 200
+   before marking the deploy live).
+5. **Settings → Networking → Generate Domain** → if it asks for a port, enter
+   `8000` (matches `PORT` above). Copy the URL, e.g.
    `https://hring-api.up.railway.app`. This is your backend URL.
 5. **Run migrations** (one-time). Easiest: from your machine, point Alembic at the
    prod Supabase DB (reachable from anywhere):
