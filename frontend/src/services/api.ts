@@ -161,8 +161,11 @@ export interface Profile {
 
 // ── Axios instance ─────────────────────────────────────────────────────────────
 
+// In dev, Vite proxies "/api" → the backend (see vite.config.ts). In production
+// the frontend is a static site on a different origin than the API, so point it
+// at the backend's absolute URL via VITE_API_URL (e.g. https://app.up.railway.app/api).
 const api = axios.create({
-  baseURL: "/api",
+  baseURL: (import.meta.env.VITE_API_URL as string | undefined) || "/api",
   headers: { "Content-Type": "application/json" },
   // FastAPI Query(list[str]) expects repeated keys (?skill=A&skill=B), not the
   // bracketed array form axios emits by default (?skill[]=A&skill[]=B).
