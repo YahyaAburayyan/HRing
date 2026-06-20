@@ -12,6 +12,17 @@ from app.services.storage import download_file
 GROQ_WHISPER_MODEL = "whisper-large-v3-turbo"
 OPENAI_WHISPER_MODEL = "whisper-1"
 
+# Bias Whisper for the Arabic-English code-switching common in Palestinian
+# interviews: keeps English technical terms in Latin script instead of
+# transliterating them into Arabic (e.g. "React" not "رياكت"). We deliberately
+# do NOT pass a `language` arg — forcing one makes code-switching worse; Whisper's
+# auto-detection handles mixed speech better.
+TRANSCRIBE_PROMPT = (
+    "This is a job interview. The speaker mixes Palestinian Arabic and English "
+    "and uses English technical terms such as React, Python, API, database, "
+    "deployment, and frontend. Transcribe each language in its own script."
+)
+
 _openai = None
 
 
@@ -32,5 +43,7 @@ async def transcribe_video(video_key: str) -> str:
     else:
         client, model = _get_openai(), OPENAI_WHISPER_MODEL
 
-    transcript = await client.audio.transcriptions.create(model=model, file=file_arg)
+    transcript = await client.audio.transcriptions.create(
+        model=model, file=file_arg, prompt=TRANSCRIBE_PROMPT
+    )
     return (transcript.text or "").strip()
