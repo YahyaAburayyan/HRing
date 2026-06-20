@@ -44,9 +44,25 @@ async def _rate_limit_handler(_request: Request, exc: RateLimitExceeded):
     )
 
 
+# CORS. The browser's Origin header never has a trailing slash, so we strip one
+# off FRONTEND_URL — a mismatch there silently blocks every request. We also
+# accept any *.pages.dev origin via regex so Cloudflare Pages *preview*
+# deployments (e.g. <hash>.<project>.pages.dev) work without reconfiguring.
+_allowed_origins = [
+    o
+    for o in [
+        (settings.FRONTEND_URL or "").rstrip("/"),
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://localhost:5175",
+    ]
+    if o
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.FRONTEND_URL, "http://localhost:5173", "http://localhost:5174", "http://localhost:5175"],
+    allow_origins=_allowed_origins,
+    allow_origin_regex=r"https://([a-z0-9-]+\.)*pages\.dev",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
