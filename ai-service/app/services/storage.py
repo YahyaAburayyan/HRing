@@ -1,4 +1,5 @@
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 from app.config import settings
 
@@ -13,7 +14,14 @@ def _get_client():
             endpoint_url=settings.R2_ENDPOINT_URL,
             aws_access_key_id=settings.R2_ACCESS_KEY_ID,
             aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
-            region_name="us-east-1",
+            region_name="auto",
+            # Cloudflare R2's TLS cert is *.r2.cloudflarestorage.com (one level), so
+            # the default virtual-hosted style (bucket.<acct>.r2...) fails the SSL
+            # handshake. Force path-style (<acct>.r2.../bucket/key) and SigV4.
+            config=Config(
+                signature_version="s3v4",
+                s3={"addressing_style": "path"},
+            ),
         )
     return _s3_client
 

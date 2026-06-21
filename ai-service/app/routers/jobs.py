@@ -1,5 +1,5 @@
 import secrets
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
 from uuid import UUID
@@ -150,6 +150,7 @@ def delete_job(
 async def create_invitation(
     request: Request,
     job_id: UUID,
+    background_tasks: BackgroundTasks,
     body: InvitationCreate | None = None,
     current_user=Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -167,15 +168,20 @@ async def create_invitation(
     db.refresh(interview)
     url = f"{settings.FRONTEND_URL}/interview/{token}"
 
+    # Send the invite email in the background so a slow/blocked SMTP server can't
+    # hang the request — the link is the deliverable, the email is a convenience.
+    # `emailed` here means "queued", not "delivered".
     emailed = False
     if body and body.candidate_email:
         from app.services.emailer import send_invitation
-        emailed = await send_invitation(
+        background_tasks.add_task(
+            send_invitation,
             to=body.candidate_email,
             candidate_name=body.candidate_name,
             job_title=job.title,
             link=url,
         )
+        emailed = True
 
     return InvitationRead(token=token, url=url, interview_id=interview.id, emailed=emailed)
 

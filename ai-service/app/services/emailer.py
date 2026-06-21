@@ -41,6 +41,7 @@ async def send_email(to: str, subject: str, text: str, html: str | None = None) 
             start_tls=True,
             username=settings.SMTP_USER,
             password=settings.SMTP_PASSWORD,
+            timeout=20,  # never hang forever if outbound SMTP is blocked/slow
         )
         logger.info("Sent email to %s (subject: %s)", to, subject)
         return True
