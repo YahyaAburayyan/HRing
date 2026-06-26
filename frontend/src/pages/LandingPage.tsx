@@ -17,11 +17,6 @@ const IconCheck = () => (
     <path d="M4 10l5 5 7-9" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
-const IconStar = () => (
-  <svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-    <path d="M10 1.5l2.4 5.3 5.6.5-4.2 3.9 1.3 5.5L10 14l-5.1 2.7 1.3-5.5L2 7.3l5.6-.5L10 1.5z" />
-  </svg>
-);
 const IconPlay = () => (
   <svg viewBox="0 0 20 20" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
     <path d="M6 4l11 6-11 6V4z" />
@@ -168,9 +163,9 @@ export default function LandingPage() {
   const statsRef = useRef<HTMLElement | null>(null);
   const autoRef = useRef<number | null>(null);
 
-  const count73 = useCountUp(73, 1600, statsVisible);
-  const count42 = useCountUp(42, 1600, statsVisible);
-  const count98 = useCountUp(98, 1600, statsVisible);
+  const countDims = useCountUp(3, 1200, statsVisible);
+  const countExplain = useCountUp(100, 1600, statsVisible);
+  const countWindow = useCountUp(48, 1600, statsVisible);
 
   useEffect(() => {
     if (manualStep) return;
@@ -235,8 +230,7 @@ export default function LandingPage() {
         <ul className="lp-nav-links">
           <li><a href="#features">Features</a></li>
           <li><a href="#how-it-works">How it works</a></li>
-          <li><a href="#testimonials">Customers</a></li>
-          <li><a href="#cta">Pricing</a></li>
+          <li><a href="#why">Why HRing</a></li>
         </ul>
         <div className="lp-nav-actions">
           <Link to="/login" className="lp-btn-ghost">Log in</Link>
@@ -269,7 +263,7 @@ export default function LandingPage() {
           </div>
           <p className="lp-hero-trust anim-fade-up">
             <IconCheck />
-            No credit card required · Free for up to 5 interviews/mo
+            No credit card required · Built for fast, fair early-stage screening
           </p>
         </div>
 
@@ -331,15 +325,15 @@ export default function LandingPage() {
       </section>
 
       <section className="lp-logos">
-        <p className="lp-logos-eyebrow">Trusted by teams at</p>
+        <p className="lp-logos-eyebrow">Built with</p>
         <div className="lp-logos-row anim-stagger">
           {[
-            { name: "Vercel", bg: "#000", letter: "▲" },
-            { name: "Figma", bg: "#f24e1e", letter: "F" },
-            { name: "Linear", bg: "#5e6ad2", letter: "L" },
-            { name: "Notion", bg: "#000", letter: "N" },
-            { name: "Stripe", bg: "#635bff", letter: "S" },
-            { name: "Loom", bg: "#625df5", letter: "L" },
+            { name: "React", bg: "#087ea4", letter: "⚛" },
+            { name: "FastAPI", bg: "#009688", letter: "F" },
+            { name: "Claude", bg: "#d97757", letter: "✳" },
+            { name: "Whisper", bg: "#111", letter: "W" },
+            { name: "Supabase", bg: "#3ecf8e", letter: "S" },
+            { name: "Cloudflare", bg: "#f38020", letter: "C" },
           ].map((co) => (
             <div key={co.name} className="lp-logo-item">
               <div className="lp-logo-icon" style={{ background: co.bg }}>
@@ -354,16 +348,16 @@ export default function LandingPage() {
       <section className="lp-stats" ref={statsRef}>
         <div className="lp-stats-inner anim-stagger">
           <div className="lp-stat-cell">
-            <div className="lp-stat-number">{count73}<span className="lp-stat-suffix">%</span></div>
-            <div className="lp-stat-label">Reduction in time-to-hire for teams using HRing</div>
+            <div className="lp-stat-number">{countDims}</div>
+            <div className="lp-stat-label">Weighted scoring dimensions — technical, communication &amp; experience</div>
           </div>
           <div className="lp-stat-cell">
-            <div className="lp-stat-number">{(count42 / 10).toFixed(1)}<span className="lp-stat-suffix">×</span></div>
-            <div className="lp-stat-label">More candidates reviewed per recruiter per week</div>
+            <div className="lp-stat-number">{countExplain}<span className="lp-stat-suffix">%</span></div>
+            <div className="lp-stat-label">Explainable — every score backed by an evidence quote</div>
           </div>
           <div className="lp-stat-cell">
-            <div className="lp-stat-number">{count98}<span className="lp-stat-suffix">%</span></div>
-            <div className="lp-stat-label">Candidate satisfaction score after AI interviews</div>
+            <div className="lp-stat-number">{countWindow}<span className="lp-stat-suffix">h</span></div>
+            <div className="lp-stat-label">Async window — candidates complete the interview on their own time</div>
           </div>
         </div>
       </section>
@@ -376,7 +370,7 @@ export default function LandingPage() {
         </div>
         <div className="lp-features-grid anim-stagger">
           {[
-            { icon: <IconBrain />, title: "AI Question Generation", desc: "Claude crafts role-specific questions from your job description — technical, behavioural, and culture-fit, calibrated to seniority." },
+            { icon: <IconBrain />, title: "AI Question Generation", desc: "HRing's AI generates role-specific questions from your job description and the candidate's résumé — technical, behavioural, and situational, calibrated to seniority." },
             { icon: <IconZap />, title: "Instant Evaluation", desc: "Every response is analysed in real time. Candidates get feedback; recruiters get structured scores with reasoning." },
             { icon: <IconChart />, title: "Score Dashboards", desc: "Compare candidates side-by-side on a shared scorecard. Filter by skill, seniority, or custom criteria." },
             { icon: <IconUsers />, title: "Async Interviews", desc: "Candidates answer on their schedule. No scheduling overhead, no timezone headaches — 48-hour submission window." },
@@ -437,28 +431,21 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section id="testimonials" className="lp-testimonials">
+      <section id="why" className="lp-testimonials">
         <div className="lp-section-header anim-fade-up">
-          <span className="lp-section-eyebrow">Customers</span>
-          <h2>Loved by hiring teams</h2>
-          <p>From seed-stage startups to enterprise talent orgs — HRing scales with you.</p>
+          <span className="lp-section-eyebrow">Why HRing</span>
+          <h2>Built for fair, transparent hiring</h2>
+          <p>Not a black box — HRing shows its reasoning and keeps the final decision with your team.</p>
         </div>
         <div className="lp-testi-grid anim-stagger">
           {[
-            { quote: "We cut first-round screening from 3 weeks to 4 days. The AI scores are eerily accurate — candidates we'd have missed are now on our shortlist every time.", name: "Priya Nair", role: "Head of Talent, Vercel", initials: "PN", color: "#645efb" },
-            { quote: "HRing's async format massively improved our candidate experience. We went from 62% to 91% interview completion rate overnight.", name: "Tom Eriksson", role: "Engineering Manager, Linear", initials: "TE", color: "#06b6d4" },
-            { quote: "The bias-reduction scoring gave our D&I initiatives a real boost. We saw a 40% increase in diverse hires in Q1 after switching to HRing.", name: "Aisha Okonkwo", role: "VP People, Notion", initials: "AO", color: "#f97316" },
+            { title: "Transparent, explainable scoring", desc: "Every candidate gets a breakdown across technical, communication, and experience — each score backed by an evidence quote pulled from their own answer." },
+            { title: "Questions tailored to the role", desc: "Interview questions are generated from your actual job description and each candidate's résumé, and calibrated to seniority — not pulled from a generic question bank." },
+            { title: "AI assists, humans decide", desc: "HRing produces a ranked shortlist with per-question reasoning to speed up early screening. The final hiring decision always stays with your team." },
           ].map((t) => (
-            <div key={t.name} className="lp-testi-card">
-              <div className="lp-testi-stars">{Array.from({ length: 5 }).map((_, i) => <IconStar key={i} />)}</div>
-              <p className="lp-testi-quote">&ldquo;{t.quote}&rdquo;</p>
-              <div className="lp-testi-author">
-                <div className="lp-testi-avatar" style={{ background: t.color }}>{t.initials}</div>
-                <div>
-                  <div className="lp-testi-name">{t.name}</div>
-                  <div className="lp-testi-role">{t.role}</div>
-                </div>
-              </div>
+            <div key={t.title} className="lp-testi-card">
+              <div className="lp-testi-name" style={{ fontSize: 17, marginBottom: 10 }}>{t.title}</div>
+              <p className="lp-testi-quote" style={{ fontStyle: "normal", margin: 0 }}>{t.desc}</p>
             </div>
           ))}
         </div>
@@ -467,7 +454,7 @@ export default function LandingPage() {
       <section id="cta" className="lp-cta">
         <div className="anim-fade-up">
           <h2>Ready to hire <em>smarter?</em></h2>
-          <p>Join thousands of teams using HRing to find exceptional candidates — faster, fairer, and at scale.</p>
+          <p>Screen candidates with transparent, AI-assisted interviews — faster, fairer, and at scale.</p>
           <div className="lp-cta-btns">
             <Link to="/login" className="lp-btn-primary-lg">Get started free <IconArrow /></Link>
             <a href="#how-it-works" className="lp-btn-secondary-lg">See a demo</a>
@@ -486,17 +473,15 @@ export default function LandingPage() {
             <ul className="lp-footer-links">
               <li><a href="#features">Features</a></li>
               <li><a href="#how-it-works">How it works</a></li>
-              <li><a href="#cta">Pricing</a></li>
-              <li><a href="#top">Changelog</a></li>
+              <li><a href="#why">Why HRing</a></li>
             </ul>
           </div>
           <div>
-            <div className="lp-footer-col-title">Company</div>
+            <div className="lp-footer-col-title">Get started</div>
             <ul className="lp-footer-links">
-              <li><a href="#top">About</a></li>
-              <li><a href="#testimonials">Customers</a></li>
-              <li><a href="#top">Blog</a></li>
-              <li><a href="#top">Careers</a></li>
+              <li><Link to="/login">Log in</Link></li>
+              <li><Link to="/register">Create account</Link></li>
+              <li><a href="#cta">Request a demo</a></li>
             </ul>
           </div>
           <div>
@@ -510,7 +495,7 @@ export default function LandingPage() {
           </div>
         </div>
         <div className="lp-footer-bottom">
-          <span>© 2025 HRing. All rights reserved.</span>
+          <span>© 2026 HRing. All rights reserved.</span>
           <div className="lp-footer-bottom-links">
             <a href="#top">Privacy Policy</a>
             <a href="#top">Terms of Service</a>
