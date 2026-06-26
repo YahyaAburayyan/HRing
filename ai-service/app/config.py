@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     R2_ACCESS_KEY_ID: str = "minioadmin"
     R2_SECRET_ACCESS_KEY: str = "minioadmin"
     R2_BUCKET: str = "hring"
+    # S3 region. "auto" works for R2/MinIO; Supabase Storage needs the project's
+    # real region (e.g. "ap-southeast-2").
+    R2_REGION: str = "auto"
     FRONTEND_URL: str = "http://localhost:5173"
 
     # Fallback JWKS JSON string — used when the container can't reach Supabase's
