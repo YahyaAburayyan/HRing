@@ -275,6 +275,28 @@
   background: var(--lp-surface-low);
 }
 
+/* Keep button labels on one line and pin icon size — without these the text
+   wrapped per-word ("Start / for / free") and the unsized SVGs overflowed. */
+.lp-btn-ghost,
+.lp-btn-primary,
+.lp-btn-primary-lg,
+.lp-btn-secondary-lg,
+.lp-panel-btn,
+.lp-feature-link {
+  white-space: nowrap;
+  line-height: 1;
+}
+.lp-btn-ghost svg,
+.lp-btn-primary svg,
+.lp-btn-primary-lg svg,
+.lp-btn-secondary-lg svg,
+.lp-panel-btn svg,
+.lp-feature-link svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
 .lp-hero-trust {
   font-size: 12px;
   color: var(--lp-outline);
