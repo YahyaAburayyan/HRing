@@ -438,9 +438,9 @@ export default function LandingPage() {
         </div>
         <div className="lp-testi-grid anim-stagger">
           {[
-            { title: "Transparent, explainable scoring", desc: "Every candidate gets a breakdown across technical, communication, and experience — each score backed by an evidence quote pulled from their own answer." },
-            { title: "Questions tailored to the role", desc: "Interview questions are generated from your actual job description and each candidate's résumé, and calibrated to seniority — not pulled from a generic question bank." },
-            { title: "AI assists, humans decide", desc: "HRing produces a ranked shortlist with per-question reasoning to speed up early screening. The final hiring decision always stays with your team." },
+            { title: "Transparent, explainable scoring", desc: "Scores across technical, communication, and experience — each backed by an evidence quote." },
+            { title: "Questions tailored to the role", desc: "Generated from your job description and each candidate's résumé — never a generic bank." },
+            { title: "AI assists, humans decide", desc: "A ranked shortlist with reasoning. The final decision stays with your team." },
           ].map((t) => (
             <div key={t.title} className="lp-testi-card">
               <div className="lp-testi-name" style={{ fontSize: 17, marginBottom: 10 }}>{t.title}</div>
@@ -453,7 +453,7 @@ export default function LandingPage() {
       <section id="cta" className="lp-cta">
         <div className="anim-fade-up">
           <h2>Ready to hire <em>smarter?</em></h2>
-          <p>Screen candidates with transparent, AI-assisted interviews — faster, fairer, and at scale.</p>
+          <p>Transparent, AI-assisted interviews — faster, fairer, and at scale.</p>
           <div className="lp-cta-btns">
             <Link to="/login" className="lp-btn-primary-lg">Get started free <IconArrow /></Link>
             <a href="#how-it-works" className="lp-btn-secondary-lg">See a demo</a>
