@@ -370,18 +370,17 @@ export default function LandingPage() {
         </div>
         <div className="lp-features-grid anim-stagger">
           {[
-            { icon: <IconBrain />, title: "AI Question Generation", desc: "HRing's AI generates role-specific questions from your job description and the candidate's résumé — technical, behavioural, and situational, calibrated to seniority." },
-            { icon: <IconZap />, title: "Instant Evaluation", desc: "Every response is analysed in real time. Candidates get feedback; recruiters get structured scores with reasoning." },
-            { icon: <IconChart />, title: "Score Dashboards", desc: "Compare candidates side-by-side on a shared scorecard. Filter by skill, seniority, or custom criteria." },
-            { icon: <IconUsers />, title: "Async Interviews", desc: "Candidates answer on their schedule. No scheduling overhead, no timezone headaches — 48-hour submission window." },
-            { icon: <IconShield />, title: "Bias Reduction", desc: "Structured rubrics and anonymised scoring help remove unconscious bias from early-stage screening." },
-            { icon: <IconGlobe />, title: "Global Ready", desc: "Multi-language support and GDPR-compliant data handling. Hire across borders with confidence." },
+            { icon: <IconBrain />, title: "AI Question Generation", desc: "Role-specific questions built from your job description and each candidate's résumé, calibrated to seniority." },
+            { icon: <IconZap />, title: "Instant Evaluation", desc: "Every answer is scored in real time, with clear reasoning behind each result." },
+            { icon: <IconChart />, title: "Score Dashboards", desc: "Compare candidates side-by-side and filter by skill, seniority, or score." },
+            { icon: <IconUsers />, title: "Async Interviews", desc: "Candidates answer on their own schedule — no scheduling, no timezones." },
+            { icon: <IconShield />, title: "Bias Reduction", desc: "Structured rubrics and anonymised scoring reduce bias in early screening." },
+            { icon: <IconGlobe />, title: "Global Ready", desc: "Multi-language support and GDPR-compliant data handling." },
           ].map((f) => (
             <div key={f.title} className="lp-feature-card">
               <div className="lp-feature-icon">{f.icon}</div>
               <h3>{f.title}</h3>
               <p>{f.desc}</p>
-              <a href="#cta" className="lp-feature-link">Learn more <IconArrow /></a>
             </div>
           ))}
         </div>
