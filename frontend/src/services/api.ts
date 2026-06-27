@@ -13,6 +13,9 @@ export interface Job {
   salary_min: number | null;
   salary_max: number | null;
   status: "draft" | "active" | "closed";
+  weight_technical: number;
+  weight_communication: number;
+  weight_experience: number;
   created_at: string;
   candidate_count: number;
 }

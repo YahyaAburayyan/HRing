@@ -560,6 +560,14 @@ export default function JobDetailPage() {
               </span>
             ))}
           </div>
+
+          {/* Scoring weights — how the overall score is computed for this job */}
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-body-sm text-slate-600">
+            <span className="font-label-md text-slate-700">Scoring weights:</span>
+            <span className="px-2 py-1 bg-indigo-50 border border-indigo-100 rounded text-indigo-700">Technical {Math.round((job.weight_technical ?? 0) * 100)}%</span>
+            <span className="px-2 py-1 bg-indigo-50 border border-indigo-100 rounded text-indigo-700">Communication {Math.round((job.weight_communication ?? 0) * 100)}%</span>
+            <span className="px-2 py-1 bg-indigo-50 border border-indigo-100 rounded text-indigo-700">Experience {Math.round((job.weight_experience ?? 0) * 100)}%</span>
+          </div>
         </div>
 
         {/* Tabs */}

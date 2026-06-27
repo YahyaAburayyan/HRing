@@ -88,6 +88,9 @@ def create_job(
         salary_min=body.salary_min,
         salary_max=body.salary_max,
         status=body.status,
+        weight_technical=body.weight_technical,
+        weight_communication=body.weight_communication,
+        weight_experience=body.weight_experience,
     )
     db.add(job)
     db.commit()

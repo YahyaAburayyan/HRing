@@ -490,8 +490,14 @@ async def _run_evaluation_pipeline(interview_id: UUID):
             except Exception:
                 continue
 
-        # Aggregate scores
-        scores = aggregate_scores(evaluations_data)
+        # Aggregate scores using this job's configured weights (falls back to
+        # the global defaults when the job row predates the weights feature).
+        job_weights = (
+            (job.weight_technical, job.weight_communication, job.weight_experience)
+            if job is not None
+            else None
+        )
+        scores = aggregate_scores(evaluations_data, weights=job_weights)
         summary_data = generate_summary(evaluations_data, scores)
 
         # Build per-question breakdown

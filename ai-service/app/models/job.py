@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, Text, DateTime, Enum, ForeignKey, Integer
+from sqlalchemy import Column, String, Text, DateTime, Enum, ForeignKey, Integer, Float
 from sqlalchemy.dialects.postgresql import UUID, ARRAY
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
@@ -24,6 +24,11 @@ class Job(Base):
         nullable=False,
         default="draft",
     )
+    # Per-job scoring weights (fractions that sum to 1.0). Default 0.4/0.3/0.3
+    # mirrors app/scoring/config.py; recruiters can tune them per role.
+    weight_technical = Column(Float, nullable=False, default=0.4, server_default="0.4")
+    weight_communication = Column(Float, nullable=False, default=0.3, server_default="0.3")
+    weight_experience = Column(Float, nullable=False, default=0.3, server_default="0.3")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     recruiter = relationship("Profile", back_populates="jobs")

@@ -8,11 +8,19 @@ from app.scoring.config import (
 )
 
 
-def aggregate_scores(evaluations_data: list[dict]) -> dict:
+def aggregate_scores(
+    evaluations_data: list[dict],
+    weights: tuple[float, float, float] | None = None,
+) -> dict:
     """
     Pure Python aggregation — no LLM call.
     evaluations_data: list of {"question": Question, "eval": {relevance, clarity, depth, ...}}
+    weights: (technical, communication, experience) fractions for the overall score.
+             Falls back to the global defaults in app/scoring/config.py when None.
     """
+    w_tech, w_comm, w_exp = weights if weights else (
+        WEIGHT_TECHNICAL, WEIGHT_COMMUNICATION, WEIGHT_EXPERIENCE,
+    )
     if not evaluations_data:
         return {
             "technical_score": 0.0,
@@ -42,9 +50,9 @@ def aggregate_scores(evaluations_data: list[dict]) -> dict:
     )
 
     overall = (
-        WEIGHT_TECHNICAL * technical_score
-        + WEIGHT_COMMUNICATION * communication_score
-        + WEIGHT_EXPERIENCE * experience_score
+        w_tech * technical_score
+        + w_comm * communication_score
+        + w_exp * experience_score
     )
 
     return {

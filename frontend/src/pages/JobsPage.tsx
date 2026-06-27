@@ -35,9 +35,16 @@ function CreateJobModal({ onClose, onCreated }: { onClose: () => void; onCreated
   const [deadline, setDeadline] = useState("");
   const [salaryMin, setSalaryMin] = useState("");
   const [salaryMax, setSalaryMax] = useState("");
+  // Scoring weights as whole percentages — sent to the API as fractions. The
+  // backend normalizes, but we show the running total so recruiters aim for 100.
+  const [wTech, setWTech] = useState("40");
+  const [wComm, setWComm] = useState("30");
+  const [wExp, setWExp] = useState("30");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const firstInputRef = useRef<HTMLInputElement>(null);
+
+  const weightTotal = (Number(wTech) || 0) + (Number(wComm) || 0) + (Number(wExp) || 0);
 
   useEffect(() => { firstInputRef.current?.focus(); }, []);
   useEffect(() => {
@@ -59,6 +66,9 @@ function CreateJobModal({ onClose, onCreated }: { onClose: () => void; onCreated
         salary_min: salaryMin ? Number(salaryMin) : null,
         salary_max: salaryMax ? Number(salaryMax) : null,
         status: "draft",
+        weight_technical: (Number(wTech) || 0) / 100,
+        weight_communication: (Number(wComm) || 0) / 100,
+        weight_experience: (Number(wExp) || 0) / 100,
       });
       onCreated();
     } catch {
@@ -107,6 +117,27 @@ function CreateJobModal({ onClose, onCreated }: { onClose: () => void; onCreated
           <div>
             <label htmlFor="cj-dead" className="block text-sm font-medium text-gray-700 mb-1">Application Deadline</label>
             <input id="cj-dead" type="datetime-local" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+          </div>
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700">Scoring weights <span className="text-gray-400 font-normal">(%)</span></label>
+              <span className={`text-xs font-medium ${weightTotal === 100 ? "text-emerald-600" : "text-amber-600"}`}>Total: {weightTotal}%</span>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label htmlFor="cj-wt" className="block text-xs text-gray-500 mb-1">Technical</label>
+                <input id="cj-wt" type="number" min={0} max={100} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" value={wTech} onChange={(e) => setWTech(e.target.value)} />
+              </div>
+              <div>
+                <label htmlFor="cj-wc" className="block text-xs text-gray-500 mb-1">Communication</label>
+                <input id="cj-wc" type="number" min={0} max={100} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" value={wComm} onChange={(e) => setWComm(e.target.value)} />
+              </div>
+              <div>
+                <label htmlFor="cj-we" className="block text-xs text-gray-500 mb-1">Experience</label>
+                <input id="cj-we" type="number" min={0} max={100} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" value={wExp} onChange={(e) => setWExp(e.target.value)} />
+              </div>
+            </div>
+            <p className="text-xs text-gray-400 mt-1">How much each dimension counts toward the candidate's overall score. Auto-normalized if they don't total 100%.</p>
           </div>
           <div className="flex gap-3 justify-end pt-2">
             <button type="button" onClick={onClose} className="px-5 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500">Cancel</button>
