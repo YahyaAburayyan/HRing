@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import {
+  Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+} from "recharts";
 import Navbar from "../components/Navbar";
 import { jobsApi, candidatesApi, type CandidateResult, type InterviewDetail, type QuestionDetail } from "../services/api";
 import { useRealtimeInvalidation } from "../hooks/useRealtimeInvalidation";
@@ -88,6 +92,50 @@ function ScoreBar({ label, value }: { label: string; value: number | null }) {
       </div>
       <span className="font-label-md text-label-md text-on-surface w-10 text-right" style={{ color }}>{pct}%</span>
     </div>
+  );
+}
+
+/** Radar of the three section scores (0–100%). Shows a candidate's shape at a glance. */
+function SectionRadar({ technical, communication, experience }: { technical: number | null; communication: number | null; experience: number | null }) {
+  const data = [
+    { dim: "Technical", score: technical !== null ? Math.round(technical * 10) : 0 },
+    { dim: "Communication", score: communication !== null ? Math.round(communication * 10) : 0 },
+    { dim: "Experience", score: experience !== null ? Math.round(experience * 10) : 0 },
+  ];
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <RadarChart data={data} outerRadius="68%">
+        <PolarGrid stroke="#e2e8f0" />
+        <PolarAngleAxis dataKey="dim" tick={{ fontSize: 12, fill: "#475569" }} />
+        <PolarRadiusAxis domain={[0, 100]} angle={90} tick={{ fontSize: 9, fill: "#94a3b8" }} />
+        <Radar dataKey="score" stroke="#4b41e1" fill="#645efb" fillOpacity={0.35} />
+        <Tooltip formatter={(v) => `${v}%`} />
+      </RadarChart>
+    </ResponsiveContainer>
+  );
+}
+
+/** Grouped bars of relevance/clarity/depth per question. */
+function PerQuestionBars({ questions }: { questions: QuestionDetail[] }) {
+  const data = questions.map((q, i) => ({
+    name: `Q${i + 1}`,
+    Relevance: parseScore(q.response?.relevance_score) ?? 0,
+    Clarity: parseScore(q.response?.clarity_score) ?? 0,
+    Depth: parseScore(q.response?.depth_score) ?? 0,
+  }));
+  return (
+    <ResponsiveContainer width="100%" height={240}>
+      <BarChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" vertical={false} />
+        <XAxis dataKey="name" tick={{ fontSize: 12, fill: "#475569" }} />
+        <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "#94a3b8" }} />
+        <Tooltip formatter={(v) => `${v}%`} />
+        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Bar dataKey="Relevance" fill="#06b6d4" radius={[3, 3, 0, 0]} />
+        <Bar dataKey="Clarity" fill="#645efb" radius={[3, 3, 0, 0]} />
+        <Bar dataKey="Depth" fill="#f59e0b" radius={[3, 3, 0, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
   );
 }
 
@@ -224,10 +272,15 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
             <>
               <div>
                 <h4 className="font-label-md text-label-md text-on-surface mb-sm">Score Breakdown</h4>
-                <div className="flex flex-col gap-sm">
-                  <ScoreBar label="Technical" value={result.technical_score} />
-                  <ScoreBar label="Communication" value={result.communication_score} />
-                  <ScoreBar label="Experience" value={result.experience_score} />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-md items-center">
+                  <div className="bg-white border border-[#E2E8F0] rounded-lg p-2">
+                    <SectionRadar technical={result.technical_score} communication={result.communication_score} experience={result.experience_score} />
+                  </div>
+                  <div className="flex flex-col gap-sm">
+                    <ScoreBar label="Technical" value={result.technical_score} />
+                    <ScoreBar label="Communication" value={result.communication_score} />
+                    <ScoreBar label="Experience" value={result.experience_score} />
+                  </div>
                 </div>
               </div>
 
@@ -290,10 +343,15 @@ function CandidateRow({ result, rank }: { result: CandidateResult; rank: number 
                 Loading answers…
               </div>
             ) : detail?.questions && detail.questions.length > 0 ? (
-              <div className="flex flex-col gap-sm">
-                {detail.questions.map((q, i) => (
-                  <QuestionCard key={q.id} q={q} index={i} />
-                ))}
+              <div className="flex flex-col gap-md">
+                <div className="bg-white border border-[#E2E8F0] rounded-lg p-3">
+                  <PerQuestionBars questions={detail.questions} />
+                </div>
+                <div className="flex flex-col gap-sm">
+                  {detail.questions.map((q, i) => (
+                    <QuestionCard key={q.id} q={q} index={i} />
+                  ))}
+                </div>
               </div>
             ) : (
               <p className="text-sm text-slate-400 italic">No questions found.</p>
